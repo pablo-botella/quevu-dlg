@@ -531,7 +531,6 @@ static int32_t guest_create(void *ctx, const quevu_site *site)
     f->ear->form = f;
 
     f->root = [[NSScrollView alloc] initWithFrame:[parent bounds]];
-    [f->root setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
     [f->root setBorderType:NSNoBorder];
     [f->root setDrawsBackground:NO];
     [f->root setHasVerticalScroller:YES];
@@ -569,9 +568,10 @@ static int32_t guest_create(void *ctx, const quevu_site *site)
 
 static void guest_resize(void *ctx, int32_t w, int32_t h)
 {
-    (void)w;
-    (void)h;
-    layout(ctx);
+    dlg_form *f = ctx;
+    /* The page of a tab does not size what is in it. */
+    [f->root setFrame:NSMakeRect(0, 0, w, h)];
+    layout(f);
 }
 
 static void guest_focus(void *ctx, int32_t how)
