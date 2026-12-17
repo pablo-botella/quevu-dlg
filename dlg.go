@@ -27,7 +27,7 @@
 // goroutine that can wait: the function of a verb, of a menu entry or of
 // OnReady is fine; the one that has to call Run is not, before it does.
 //
-// It works on Windows and Linux, in a build with cgo. Anywhere else, and
+// It works on Windows, Linux and macOS, in a build with cgo. Anywhere else, and
 // with no window, the answer is always the one of a user who cancels.
 package dlg
 

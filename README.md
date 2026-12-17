@@ -184,10 +184,15 @@ language.
 
 ## Systems
 
-It works on Windows and Linux, in a build with cgo, which needs a C
+It works on Windows, Linux and macOS, in a build with cgo, which needs a C
 compiler: the same as the window of quevu. Anywhere else it builds and
-nothing is shown: every answer is the one of a user who cancels. So it is
-on macOS, where it is not written yet.
+nothing is shown: every answer is the one of a user who cancels.
+
+| System | Made with | Tried |
+|---|---|---|
+| Windows | The controls of the system | By hand and by its tests |
+| Linux | GTK 3 | By its tests |
+| macOS | Cocoa | Only by its tests, in the automated run of the repository: nobody has sat in front of it yet |
 
 On Linux it is made with GTK 3. To build it needs its headers
 (`libgtk-3-dev` on Debian and what comes from it), as the window does. It
@@ -195,10 +200,17 @@ is not linked in: it is loaded with the first form or picker, so the
 program also starts on a machine that has none. With the tag `quevu_nogui`
 neither the window nor this is built.
 
+On macOS there is nothing to install besides the command line tools of
+Xcode. The Tab key stops at buttons, lists and boxes to tick only if the user
+has asked the system for it (Keyboard navigation, in its settings); Enter
+and Escape always answer the form.
+
 ## Tests
 
 `go test` opens real windows and takes the keyboard while it lasts, about
-half a minute. On Linux it can be given a display of its own, where a
+half a minute. On macOS they run when `alpha` is pushed
+(`.github/workflows/macos.yml`), which keeps pictures of the form and of a
+picker. On Linux it can be given a display of its own, where a
 window manager has to run; with no display the test of the window is
 skipped:
 
