@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <mkskill>
   <version-spec params="major:byte,minor:[0-99],build:word">
-    <version major="0" minor="0" build="1" lock="major">
-      <ts></ts>
+    <version major="0" minor="0" build="2" lock="major">
+      <ts>2026-12-17T10:03:14Z</ts>
     </version>
-    <label key="title" volatile="true" default-to-ts="true"></label>
+    <label key="title" volatile="true" default-to-ts="true">2026-12-17T10:03:14Z</label>
     <create file="__publish.bat" git-ignore="true" eol="crlf">
 @echo off
 set TAG={$$$ version $$$}
@@ -25,5 +25,6 @@ exit /b 1
       <description>Forms and file pickers for a quevu window, for Go: a form is a list of variables shown in a tab, the type of each one decides its control, and what the user typed comes back in them; plus the file and folder pickers of the system. Nothing waits by itself: Wait or Done. Use when working with github.com/pablo-botella/quevu-dlg (package dlg) or when a Go program with a quevu window has to ask the user for something.</description>
     </meta>
   </project>
-  <version-history max="10"></version-history>
+  <version-history max="10">
+    <release version="v0.0.2" ts="2026-12-17T10:03:14Z" title="2026-12-17T10:03:14Z" method="vinc-build"></release></version-history>
 </mkskill>
