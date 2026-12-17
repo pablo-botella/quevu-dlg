@@ -1,4 +1,4 @@
-//go:build cgo && (windows || (linux && !quevu_nogui))
+//go:build cgo && (windows || ((linux || darwin) && !quevu_nogui))
 
 package dlg
 
@@ -6,6 +6,8 @@ package dlg
 #cgo CFLAGS: -Wall
 #cgo windows CFLAGS: -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
 #cgo windows LDFLAGS: -lole32 -luuid -lshell32 -lgdi32 -luser32
+#cgo darwin CFLAGS: -Wno-deprecated-declarations
+#cgo darwin LDFLAGS: -framework Cocoa
 #cgo linux pkg-config: gtk+-3.0
 #cgo linux CFLAGS: -Wno-deprecated-declarations
 #cgo linux LDFLAGS: -ldl

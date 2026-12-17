@@ -1,0 +1,36 @@
+# macOS: builds the module on a Mac and runs its tests, which open real
+# windows. Runs when alpha is pushed, or by hand. The pictures the tests
+# take are kept with the run.
+name: macos
+
+on:
+  push:
+    branches: [alpha]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dlg:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go build ./...
+      - name: build for Intel
+        run: GOARCH=amd64 CGO_ENABLED=1 go build ./...
+      - run: mkdir pictures
+      - run: go test -v -count=1 -timeout 10m ./...
+        env:
+          DLG_PICTURES: ${{ github.workspace }}/pictures
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures
+          path: pictures
