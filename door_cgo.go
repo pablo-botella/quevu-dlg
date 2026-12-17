@@ -1,10 +1,14 @@
-//go:build cgo
+//go:build cgo && (windows || (linux && !quevu_nogui))
 
 package dlg
 
 /*
-#cgo CFLAGS: -Wall -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
-#cgo LDFLAGS: -lole32 -luuid -lshell32 -lgdi32 -luser32
+#cgo CFLAGS: -Wall
+#cgo windows CFLAGS: -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00
+#cgo windows LDFLAGS: -lole32 -luuid -lshell32 -lgdi32 -luser32
+#cgo linux pkg-config: gtk+-3.0
+#cgo linux CFLAGS: -Wno-deprecated-declarations
+#cgo linux LDFLAGS: -ldl
 
 #include <stdlib.h>
 #include "dlg.h"
@@ -12,6 +16,7 @@ package dlg
 import "C"
 
 import (
+	"runtime"
 	"strings"
 	"unsafe"
 
@@ -22,7 +27,8 @@ import (
 type cstrings []unsafe.Pointer
 
 func (s *cstrings) of(text string) *C.char {
-	p := C.CString(text)
+	// GTK takes nothing that is not UTF-8.
+	p := C.CString(strings.ToValidUTF8(text, "\uFFFD"))
 	*s = append(*s, unsafe.Pointer(p))
 	return p
 }
@@ -42,7 +48,7 @@ func form(w *qui.Window, title string, fields []Field) (tab *qui.HostTab, run fu
 	for _, d := range fields {
 		value := d.value
 		if d.lines > 0 {
-			value = strings.ReplaceAll(withoutCR(value), "\n", "\r\n")
+			value = withLineEnds(value)
 		}
 		C.dlg_form_add(f, C.int(d.kind), cs.of(d.label), cs.of(value))
 		if d.wrap {
@@ -59,6 +65,15 @@ func form(w *qui.Window, title string, fields []Field) (tab *qui.HostTab, run fu
 	tab = w.OpenHost(title, C.dlg_form_guest(f))
 	tab.Select()
 	return tab, func() bool { return attend(tab, f, fields) }
+}
+
+// withLineEnds ends the lines of a text the way the control of a memo does.
+func withLineEnds(text string) string {
+	text = withoutCR(text)
+	if runtime.GOOS == "windows" {
+		text = strings.ReplaceAll(text, "\n", "\r\n")
+	}
+	return text
 }
 
 // withoutCR ends the lines of a text the way Go does.

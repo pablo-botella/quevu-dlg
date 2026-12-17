@@ -163,9 +163,27 @@ language.
 
 ## Systems
 
-It works on Windows, in a build with cgo, which needs a C compiler: the
-same as the window of quevu. Anywhere else it builds and nothing is shown:
-every answer is the one of a user who cancels.
+It works on Windows and Linux, in a build with cgo, which needs a C
+compiler: the same as the window of quevu. Anywhere else it builds and
+nothing is shown: every answer is the one of a user who cancels. So it is
+on macOS, where it is not written yet.
+
+On Linux it is made with GTK 3. To build it needs its headers
+(`libgtk-3-dev` on Debian and what comes from it), as the window does. It
+is not linked in: it is loaded with the first form or picker, so the
+program also starts on a machine that has none. With the tag `quevu_nogui`
+neither the window nor this is built.
+
+## Tests
+
+`go test` opens real windows and takes the keyboard while it lasts, about
+half a minute. On Linux it can be given a display of its own, where a
+window manager has to run; with no display the test of the window is
+skipped:
+
+```
+xvfb-run -a dbus-run-session -- sh -c 'xfwm4 & sleep 2; go test .'
+```
 
 ## Demo
 
