@@ -1,0 +1,163 @@
+---
+mkskill:
+  pos: 100
+  in: "*"
+---
+
+## Forms
+
+`Form(w, title, fields...)` opens a tab with the fields and the buttons OK
+and Cancel, and brings it to the front. If the window is hidden or
+minimized, it comes back. The user can go to other tabs and return: the
+form is as they left it. Enter is OK, but for a `Memo`, where it starts a
+line, and Escape is Cancel.
+
+| Field | What it asks for |
+|---|---|
+| `Input(label, &v)` | Decided by the type of `v`: a line for a string, a number or a `time.Duration`; a check box for a bool |
+| `Input(label, &v, choices...)` | One of a list |
+| `Password(label, &s)` | A line that is not shown |
+| `Memo(label, &s, lines)` | A text of several lines |
+| `File(label, &s, patterns...)` | The path of a file that exists, typed or picked |
+| `SaveFile(label, &s, patterns...)` | The path of a file to write, typed or picked |
+| `Folder(label, &s)` | The path of a folder, typed or picked |
+| `Note(text)` | Nothing: it is a text across the form |
+| `View(label, text, lines)` | Nothing: it is a longer text, to read, select and copy |
+
+Integers of any size, unsigned ones and floats are numbers, and types
+based on all of these work too. A value that a variable already has and is
+not among its choices is offered as one more. With a type it cannot ask
+for, `Input` panics: it is a mistake in the program.
+
+A `Memo` or a `View` takes all the width, and the height the rest of the form leaves
+free; with several, they share it. `lines` is the fewest it shows, 3 at
+least: if that does not fit in the window, the form scrolls. Long lines are
+folded to the width, which is only for the eye. In the variable there are
+the lines the user ended, with `\n` and never `\r\n`.
+
+A label is one line, cut short if it is too long. `Wrap` shows it whole, in
+the lines it takes: `Input(label, &v).Wrap()`. It may have `\n` of its own.
+
+What a `View` shows is fixed when the form opens.
+
+The picker of a field opens where the path in it points, or in the nearest
+folder that exists on the way there. Nobody checks a path that was typed.
+
+### The answer
+
+Opening a form returns at once. What it returns has:
+
+| | |
+|---|---|
+| `Wait() bool` | Waits for the answer: true with OK, false with anything else |
+| `Done() <-chan struct{}` | Closed when the form is over, to `select` on |
+| `Select()` | Brings the form to the front again |
+| `Close()` | Closes it, as if the user canceled |
+
+The variables are read before `Form` returns and written just before
+`Done` is closed. With OK all of them are, and otherwise none. In between
+nobody else should write them, nor read them without having waited.
+
+```go
+select {
+case <-f.Done():
+	if f.Wait() { // the answer is there: it returns at once
+		start(cfg)
+	}
+case <-ctx.Done():
+	f.Close()
+}
+```
+
+### Where to wait
+
+`Wait` belongs in a goroutine that can wait. The functions of the menu
+entries, of the verbs and of `OnReady` run on their own, so they are fine.
+The goroutine that has to call `Run` is not, before it does: the window
+would never open.
+
+`Form` itself can be called before `Run`. The form is there when the window
+opens:
+
+```go
+f := dlg.Form(w, "Connection", dlg.Input("Url", &cfg.URL))
+go func() {
+	if f.Wait() {
+		start(cfg)
+	} else {
+		w.Quit()
+	}
+}()
+err := w.Run()
+```
+
+### Values that are not good
+
+A number that is not one, or does not fit in its variable, is not accepted:
+the form says so, goes to the field and stays. Anything else is for the
+program to say. The variables still have what the user typed, so it is
+enough to ask again:
+
+```go
+note := "Where to connect to."
+for {
+	f := dlg.Form(w, "Connection", dlg.Note(note), dlg.Input("Url", &cfg.URL))
+	if !f.Wait() {
+		return
+	}
+	if cfg.URL != "" {
+		break
+	}
+	note = "The url cannot be empty."
+}
+```
+
+## Pickers
+
+```go
+path, ok := dlg.PickFile(w, "Open database", "*.db", "*.sqlite").Wait()
+```
+
+| Function | What `Wait` returns |
+|---|---|
+| `PickFile(w, title, patterns...)` | `string`: a file that exists |
+| `PickFiles(w, title, patterns...)` | `[]string`: one or more of them |
+| `PickSave(w, title, patterns...)` | `string`: a file to write. If it exists, the user agreed to replace it |
+| `PickFolder(w, title)` | `string`: a folder |
+
+`Wait` returns the answer and whether there is one. `Done` is as in a form.
+The patterns say which files to show, and the user can always ask to see
+them all. A name to write typed with no extension gets the one of the first
+pattern.
+
+While a picker is on the screen the window cannot be used, though it goes
+on showing what happens; and `Quit` waits until the picker is closed. If
+the window is hidden or minimized the picker stands by itself. Pickers come
+one at a time. Before `Run` there is nothing to show one on, and the answer
+is no at once.
+
+## Language
+
+The package shows very few words of its own, in English. `SetText` changes
+them, from the next form or picker on:
+
+```go
+dlg.SetText(dlg.TextCancel, "Cancelar")
+dlg.SetText(dlg.TextBrowse, "Examinar...")
+```
+
+They are `TextOK`, `TextCancel`, `TextBrowse`, `TextAllFiles`,
+`TextNotWhole`, `TextNotNumber`, `TextOutOfRange`, `TextNotTime` and
+`TextNoPicker`. The pickers are the ones of the system and speak its
+language.
+
+## Systems
+
+It works on Windows, in a build with cgo, which needs a C compiler: the
+same as the window of quevu. Anywhere else it builds and nothing is shown:
+every answer is the one of a user who cancels.
+
+## Demo
+
+`go run ./demo` opens a window with a form and the four pickers, in the menu
+Ask.

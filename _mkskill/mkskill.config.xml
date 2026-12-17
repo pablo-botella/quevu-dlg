@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mkskill>
+  <version-spec params="major:byte,minor:[0-99],build:word">
+    <version major="0" minor="0" build="1" lock="major">
+      <ts></ts>
+    </version>
+    <label key="title" volatile="true" default-to-ts="true"></label>
+    <create file="__publish.bat" git-ignore="true" eol="crlf">
+@echo off
+set TAG={$$$ version $$$}
+git rev-parse -q --verify refs/tags/%TAG% &gt;NUL 2&gt;&amp;1 &amp;&amp; goto :exists
+git ls-remote --exit-code --tags origin %TAG% &gt;NUL 2&gt;&amp;1 &amp;&amp; goto :exists
+git tag %TAG%
+git push origin main --tags
+exit /b 0
+:exists
+echo ERROR: tag %TAG% already exists - run -vinc first
+exit /b 1
+</create>
+  </version-spec>
+  <project id="main" name="quevu-dlg" project-type="Go-Module">
+    <meta>
+      <module>github.com/pablo-botella/quevu-dlg</module>
+      <license>MIT</license>
+      <description>Forms and file pickers for a quevu window, for Go: a form is a list of variables shown in a tab, the type of each one decides its control, and what the user typed comes back in them; plus the file and folder pickers of the system. Nothing waits by itself: Wait or Done. Use when working with github.com/pablo-botella/quevu-dlg (package dlg) or when a Go program with a quevu window has to ask the user for something.</description>
+    </meta>
+  </project>
+  <version-history max="10"></version-history>
+</mkskill>
