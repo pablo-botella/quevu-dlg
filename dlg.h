@@ -3,15 +3,12 @@
  * files and folders.
  *
  * Texts are UTF-8 both ways. Everything the user does leaves as an event
- * that dlg_form_wait returns: nothing here calls back into Go.
+ * of the guest: nothing here calls back into Go.
  *
  * A form is built by one thread, then given to the window as a guest, and
- * from then on:
- *
- * - dlg_form_wait, dlg_form_end and dlg_form_value are for the program,
- *   which waits for the user;
- * - what dlg_browse_fn, dlg_complain_fn and dlg_pick_fn return is a
- *   quevu_call, for the thread of the window.
+ * from then on it belongs to the thread of the window, until the tab is
+ * over. What dlg_browse_fn, dlg_complain_fn and dlg_pick_fn return is a
+ * quevu_call, for that thread.
  */
 #ifndef DLG_H
 #define DLG_H
@@ -33,12 +30,12 @@ enum {
     DLG_FOLDER
 };
 
-/* What dlg_form_wait returns. */
+/* What a form emits: see quevu_site. */
 enum {
-    DLG_END,    /* the tab is over: the form can be freed   */
-    DLG_OK,     /* dlg_form_value has what the user left    */
+    DLG_OK = 1, /* with the value of every field, each ending in a zero */
     DLG_CANCEL,
-    DLG_BROWSE  /* the button of a field: run dlg_browse_fn */
+    DLG_BROWSE  /* the button of field 0: run dlg_browse_fn. The one of
+                 * field 1 is the next number, and so on. */
 };
 
 typedef struct dlg_form dlg_form;
@@ -54,17 +51,8 @@ void      dlg_form_lines(dlg_form *f, int lines);
 /* The quevu_guest to open the tab with. */
 void     *dlg_form_guest(dlg_form *f);
 
-/*
- * Waits for the user. After an event the form takes no other until the
- * next call, so what dlg_form_value returns stands still. field is the
- * one a DLG_BROWSE is about.
- */
-int         dlg_form_wait(dlg_form *f, int *field);
-/* Says that the tab is over, however it ended. */
-void        dlg_form_end(dlg_form *f);
-/* What a field had when OK was pressed; null if nothing was chosen. */
-const char *dlg_form_value(const dlg_form *f, int field);
-void        dlg_form_free(dlg_form *f);
+/* Only when the tab is over. */
+void      dlg_form_free(dlg_form *f);
 
 /* Opens the picker of a field and puts in it what the user picks. */
 typedef struct dlg_browse {

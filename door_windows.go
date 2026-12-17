@@ -68,58 +68,43 @@ func withoutCR(text string) string { return strings.ReplaceAll(text, "\r\n", "\n
 func oneLine(label string) string { return strings.ReplaceAll(label, "\n", " ") }
 
 func attend(tab *qui.HostTab, f *C.dlg_form, fields []Field) bool {
-	// Whatever ends the tab ends the wait below, also when the form never
-	// got to be there.
-	told := make(chan struct{})
-	go func() {
-		<-tab.Done()
-		C.dlg_form_end(f)
-		close(told)
-	}()
-
 	var accepted []func()
-	closing := false
-	for {
-		var at C.int
-		switch ev := C.dlg_form_wait(f, &at); {
-		case ev == C.DLG_END:
-			<-told
-			C.dlg_form_free(f)
-			for _, store := range accepted {
-				store()
-			}
-			return accepted != nil
-		case closing:
-			// The answer is given and the tab is on its way out.
-		case ev == C.DLG_CANCEL:
-			closing = true
+	for ev, ok := tab.Next(); ok; ev, ok = tab.Next() {
+		switch {
+		case ev.Op == C.DLG_CANCEL:
 			tab.Close()
-		case ev == C.DLG_BROWSE:
-			browse(tab, f, at, oneLine(fields[at].label))
-		case ev == C.DLG_OK:
-			stores, bad, err := read(f, fields)
+		case ev.Op == C.DLG_OK:
+			stores, bad, err := read(string(ev.Data), fields)
 			if err != nil {
-				complain(tab, f, C.int(bad), oneLine(fields[bad].label)+": "+err.Error())
+				complain(tab, f, bad, oneLine(fields[bad].label)+": "+err.Error())
 				continue
 			}
 			accepted = stores
-			closing = true
 			tab.Close()
+		case ev.Op >= C.DLG_BROWSE:
+			at := int(ev.Op - C.DLG_BROWSE)
+			browse(tab, f, at, oneLine(fields[at].label))
 		}
 	}
+	// The tab is over, and nothing of the form runs any more.
+	C.dlg_form_free(f)
+	for _, store := range accepted {
+		store()
+	}
+	return accepted != nil
 }
 
-// read gets the values of a form, and what writes each in its variable.
-// With an error, bad is the field it is about. Without one stores is not
-// nil, even if there is nothing to write.
-func read(f *C.dlg_form, fields []Field) (stores []func(), bad int, err error) {
+// read gets what writes each variable from the values of a form, which end
+// in a zero each. With an error, bad is the field it is about. Without one
+// stores is not nil, even if there is nothing to write.
+func read(values string, fields []Field) (stores []func(), bad int, err error) {
 	stores = make([]func(), 0, len(fields))
 	for i, d := range fields {
-		text := C.dlg_form_value(f, C.int(i))
-		if d.parse == nil || text == nil {
+		var answer string
+		answer, values, _ = strings.Cut(values, "\x00")
+		if d.parse == nil {
 			continue
 		}
-		answer := C.GoString(text)
 		if d.kind == kindMemo {
 			answer = withoutCR(answer)
 		}
@@ -132,10 +117,10 @@ func read(f *C.dlg_form, fields []Field) (stores []func(), bad int, err error) {
 	return stores, 0, nil
 }
 
-func browse(tab *qui.HostTab, f *C.dlg_form, at C.int, label string) {
+func browse(tab *qui.HostTab, f *C.dlg_form, at int, label string) {
 	b := (*C.dlg_browse)(C.calloc(1, C.sizeof_dlg_browse))
 	defer C.free(unsafe.Pointer(b))
-	b.form, b.field = f, at
+	b.form, b.field = f, C.int(at)
 	if err := tab.Call(C.dlg_browse_fn(), unsafe.Pointer(b)); err == nil && b.failed != 0 {
 		complain(tab, f, at, label+": "+textOf(TextNoPicker))
 	}
@@ -143,12 +128,12 @@ func browse(tab *qui.HostTab, f *C.dlg_form, at C.int, label string) {
 
 // complain says what is wrong with a field. If the tab is gone there is
 // nobody to tell.
-func complain(tab *qui.HostTab, f *C.dlg_form, at C.int, text string) {
+func complain(tab *qui.HostTab, f *C.dlg_form, at int, text string) {
 	var cs cstrings
 	defer cs.free()
 	c := (*C.dlg_complain)(C.calloc(1, C.sizeof_dlg_complain))
 	defer C.free(unsafe.Pointer(c))
-	c.form, c.field, c.text = f, at, cs.of(text)
+	c.form, c.field, c.text = f, C.int(at), cs.of(text)
 	tab.Call(C.dlg_complain_fn(), unsafe.Pointer(c))
 }
 

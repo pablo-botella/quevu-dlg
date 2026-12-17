@@ -2,6 +2,7 @@
 
 /* dlg for Windows: the form. See dlg.h. */
 #include <windows.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,7 +21,6 @@ typedef struct field {
     int     wrap;  /* the label takes the lines it needs */
     int     lines; /* of a memo or a view, the fewest to show */
     HWND    title, ctl, browse;
-    char   *result;
 } field;
 
 struct dlg_form {
@@ -34,11 +34,9 @@ struct dlg_form {
     HWND  last; /* the control that had the keyboard */
     HFONT font;
     int   dpi, scroll;
+    int   busy; /* an event is being attended to */
 
-    /* Between the two threads. */
-    SRWLOCK            lock;
-    CONDITION_VARIABLE cond;
-    int                event, event_field, busy, over;
+    const quevu_site *site;
 };
 
 /* ---- the form, before the window ---- */
@@ -50,9 +48,6 @@ dlg_form *dlg_form_new(const char *ok, const char *cancel, const char *browse, c
     f->cancel = dlg_widen(cancel);
     f->browse = dlg_widen(browse);
     f->all_files = dlg_widen(all_files);
-    InitializeSRWLock(&f->lock);
-    InitializeConditionVariable(&f->cond);
-    f->busy = 1;
     return f;
 }
 
@@ -94,7 +89,6 @@ void dlg_form_free(dlg_form *f)
         free(d->options);
         free(d->label);
         free(d->value);
-        free(d->result);
     }
     free(f->fields);
     free(f->ok);
@@ -106,34 +100,6 @@ void dlg_form_free(dlg_form *f)
 
 /* ---- events ---- */
 
-int dlg_form_wait(dlg_form *f, int *field_out)
-{
-    int ev;
-    AcquireSRWLockExclusive(&f->lock);
-    f->busy = 0;
-    while (!f->event && !f->over)
-        SleepConditionVariableSRW(&f->cond, &f->lock, INFINITE, 0);
-    ev = f->over ? DLG_END : f->event;
-    *field_out = f->event_field;
-    f->event = 0;
-    f->busy = 1;
-    ReleaseSRWLockExclusive(&f->lock);
-    return ev;
-}
-
-void dlg_form_end(dlg_form *f)
-{
-    AcquireSRWLockExclusive(&f->lock);
-    f->over = 1;
-    WakeAllConditionVariable(&f->cond);
-    ReleaseSRWLockExclusive(&f->lock);
-}
-
-const char *dlg_form_value(const dlg_form *f, int i)
-{
-    return f->fields[i].result;
-}
-
 static WCHAR *window_text(HWND h)
 {
     int    n = GetWindowTextLengthW(h);
@@ -142,55 +108,50 @@ static WCHAR *window_text(HWND h)
     return w;
 }
 
-/* Takes what every field holds. The lock is held. */
-static void collect(dlg_form *f)
+/* What a field holds, to be freed. What has no value gives an empty text. */
+static char *value_of(const field *d)
 {
-    int i;
-    for (i = 0; i < f->nfields; i++) {
-        field *d = &f->fields[i];
-        free(d->result);
-        d->result = NULL;
-        if (d->kind == DLG_NOTE || d->kind == DLG_VIEW)
-            continue;
-        if (d->kind == DLG_CHECK) {
-            d->result = dlg_narrow(SendMessageW(d->ctl, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"true" : L"false");
-        } else if (d->kind == DLG_LIST) {
-            LRESULT sel = SendMessageW(d->ctl, CB_GETCURSEL, 0, 0);
-            if (sel >= 0 && sel < d->noptions)
-                d->result = dlg_narrow(d->options[sel]);
-        } else {
-            WCHAR *w = window_text(d->ctl);
-            d->result = dlg_narrow(w);
-            free(w);
-        }
+    WCHAR *w;
+    char  *s;
+    if (d->kind == DLG_NOTE || d->kind == DLG_VIEW)
+        return dlg_narrow(L"");
+    if (d->kind == DLG_CHECK)
+        return dlg_narrow(SendMessageW(d->ctl, BM_GETCHECK, 0, 0) == BST_CHECKED ? L"true" : L"false");
+    if (d->kind == DLG_LIST) {
+        LRESULT sel = SendMessageW(d->ctl, CB_GETCURSEL, 0, 0);
+        return dlg_narrow(sel >= 0 && sel < d->noptions ? d->options[sel] : L"");
     }
-}
-
-/* An event while the last one is being attended to is dropped. */
-static void emit(dlg_form *f, int ev, int i)
-{
-    AcquireSRWLockExclusive(&f->lock);
-    if (!f->busy && !f->event && !f->over) {
-        if (ev == DLG_OK)
-            collect(f);
-        f->event = ev;
-        f->event_field = i;
-        WakeAllConditionVariable(&f->cond);
-    }
-    ReleaseSRWLockExclusive(&f->lock);
+    w = window_text(d->ctl);
+    s = dlg_narrow(w);
+    free(w);
+    return s;
 }
 
 /*
- * The program is done with the last event, or about to be: from here on it
- * reads nothing of the form, so the next one is welcome already. Without
- * this, what the user did before the program came back to dlg_form_wait
- * would be lost.
+ * Sends an event to the program, which attends to one at a time: until it
+ * is done with it, what the user does is dropped. After OK that is when
+ * the form complains, and after the button of a field, when its picker is
+ * closed. After an OK that is good, or Cancel, it is never: the tab goes.
  */
-static void attended(dlg_form *f)
+static void emit(dlg_form *f, uint32_t ev)
 {
-    AcquireSRWLockExclusive(&f->lock);
-    f->busy = 0;
-    ReleaseSRWLockExclusive(&f->lock);
+    char    *all = NULL;
+    uint32_t len = 0;
+    int      i;
+
+    if (f->busy)
+        return;
+    f->busy = 1;
+    for (i = 0; ev == DLG_OK && i < f->nfields; i++) {
+        char    *s = value_of(&f->fields[i]);
+        uint32_t n = (uint32_t)strlen(s) + 1;
+        all = dlg_realloc(all, len + n);
+        memcpy(all + len, s, n);
+        len += n;
+        free(s);
+    }
+    f->site->emit(f->site->host, ev, all, len);
+    free(all);
 }
 
 /* ---- layout ---- */
@@ -434,11 +395,11 @@ static void command(dlg_form *f, int id, int code, HWND ctl)
         f->last = ctl;
         reveal(f, ctl);
     } else if (code == BN_CLICKED && id == ID_OK) {
-        emit(f, DLG_OK, 0);
+        emit(f, DLG_OK);
     } else if (code == BN_CLICKED && id == ID_CANCEL) {
-        emit(f, DLG_CANCEL, 0);
+        emit(f, DLG_CANCEL);
     } else if (code == BN_CLICKED && id >= ID_FIELD && is_browse) {
-        emit(f, DLG_BROWSE, i);
+        emit(f, DLG_BROWSE + (uint32_t)i);
     }
 }
 
@@ -607,6 +568,11 @@ static int32_t guest_create(void *ctx, const quevu_site *site)
     HWND        top = site->window;
     int         i;
 
+    /* A window too old to hear what the user does. */
+    if (site->size < offsetof(quevu_site, emit) + sizeof site->emit)
+        return -1;
+    f->site = site;
+
     wc.cbSize = sizeof wc;
     wc.lpfnWndProc = form_proc;
     wc.hInstance = inst;
@@ -677,12 +643,12 @@ static int32_t guest_key(void *ctx, uint32_t key, uint32_t mods)
         if (d->kind == DLG_MEMO && key == QUEVU_KEY_ENTER && h == d->ctl)
             return 0;
         if (key == QUEVU_KEY_ENTER && h && h == d->browse) {
-            emit(f, DLG_BROWSE, i);
+            emit(f, DLG_BROWSE + (uint32_t)i);
             return 1;
         }
     }
     /* Enter on a button is that button; anywhere else it is OK. */
-    emit(f, key == QUEVU_KEY_ESCAPE || h == f->cancel_btn ? DLG_CANCEL : DLG_OK, 0);
+    emit(f, key == QUEVU_KEY_ESCAPE || h == f->cancel_btn ? DLG_CANCEL : DLG_OK);
     return 1;
 }
 
@@ -741,7 +707,7 @@ static void call_browse(void *ctx, void *window)
     }
     free(title);
     free(start);
-    attended(f);
+    f->busy = 0;
 }
 
 static void call_complain(void *ctx, void *window)
@@ -753,7 +719,7 @@ static void call_complain(void *ctx, void *window)
     free(text);
     layout(c->form);
     enter(c->form->fields[c->field].ctl);
-    attended(c->form);
+    c->form->busy = 0;
 }
 
 void *dlg_browse_fn(void)
