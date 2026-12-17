@@ -243,11 +243,12 @@ func TestForms(t *testing.T) {
 		f.Close()
 		answer(t, "Close", f.Done())
 		gone()
-		ui.Resize(1040, 660)
+		ui.Resize(960, 600)
 	})
 
 	t.Run("the height is shared", func(t *testing.T) {
 		long := strings.Repeat("a line of a log\n", 80) + "last"
+		ui.Resize(700, 480)
 		f := Form(w, "Memo", Memo("Notes", &notes, 5), View("Log", long, 5), Input("Name", &name))
 		front(5)
 		if ui.Text(1) != long {
@@ -257,12 +258,12 @@ func TestForms(t *testing.T) {
 			t.Errorf("the height is not shared: %d and %d", ui.Height(0), ui.Height(1))
 		}
 		width, height := ui.Width(0), ui.Height(0)
-		ui.Resize(1140, 760)
+		ui.Resize(800, 580)
 		until(t, "the memo grown", func() bool { return ui.Width(0) >= width+90 && ui.Height(0) >= height+45 })
 		f.Close()
 		answer(t, "Close", f.Done())
 		gone()
-		ui.Resize(1040, 660)
+		ui.Resize(960, 600)
 	})
 
 	t.Run("the picker of a field", func(t *testing.T) {

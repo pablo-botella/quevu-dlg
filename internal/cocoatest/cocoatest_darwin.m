@@ -110,7 +110,13 @@ static void run(ct_job *j)
             [(NSTextField *)v setStringValue:text];
         break;
     case CT_CLICK:
-        [(NSButton *)v performClick:nil];
+        /* Not performClick: it waits a moment in a loop of its own, and a
+         * picker that opens there would keep the test waiting. */
+        if ([(NSControl *)v isEnabled]) {
+            if ([[(NSButton *)v cell] showsStateBy])
+                [(NSButton *)v setNextState];
+            [NSApp sendAction:[(NSControl *)v action] to:[(NSControl *)v target] from:v];
+        }
         break;
     case CT_KEY:
         press(w, (unichar)j->i, j->i == NSBackTabCharacter ? NSEventModifierFlagShift : 0);
