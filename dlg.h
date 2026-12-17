@@ -23,7 +23,7 @@ enum {
     DLG_PASSWORD,
     DLG_CHECK, /* its value is "true" or "false" */
     DLG_LIST,
-    DLG_MEMO, /* its lines end in \r\n */
+    DLG_MEMO, /* its lines end as in the control: \r\n on Windows */
     DLG_VIEW, /* a memo to read, with no value */
     DLG_FILE,
     DLG_SAVE,
