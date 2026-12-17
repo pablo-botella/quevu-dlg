@@ -1,4 +1,4 @@
-//go:build cgo && !quevu_nogui
+//go:build cgo && !android && !quevu_nogui
 
 /* dlg for Linux: the way to GTK, and the pickers. See dlg.h. */
 #include <dlfcn.h>

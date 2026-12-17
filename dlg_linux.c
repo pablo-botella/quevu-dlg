@@ -1,4 +1,4 @@
-//go:build cgo && !quevu_nogui
+//go:build cgo && !android && !quevu_nogui
 
 /*
  * dlg for Linux: the form, with GTK 3. See dlg.h.

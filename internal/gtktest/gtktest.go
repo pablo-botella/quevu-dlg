@@ -1,4 +1,4 @@
-//go:build cgo && linux && !quevu_nogui
+//go:build cgo && linux && !android && !quevu_nogui
 
 // Package gtktest does to the forms on the screen what a user would do, so
 // that the tests can be one. Only tests import it: unlike the rest of the

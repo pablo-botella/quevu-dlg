@@ -1,4 +1,4 @@
-//go:build cgo && !quevu_nogui
+//go:build cgo && !android && !quevu_nogui
 
 package dlg
 
