@@ -135,7 +135,9 @@ func (p *Picker[T]) Wait() (T, bool) {
 }
 
 // PickFile asks for a file that exists. patterns are the files to show,
-// like "*.db"; the user can always ask to see them all.
+// like "*.db"; the user can always ask to see them all. Not on Android:
+// the picker of the system has no such choice, and a file that its owner
+// takes for another kind cannot be picked. With no patterns all are shown.
 func PickFile(w *qui.Window, title string, patterns ...string) *Picker[string] {
 	return open(w, kindFile, false, title, patterns, first)
 }

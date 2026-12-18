@@ -146,7 +146,7 @@ path, ok := dlg.PickFile(w, "Open database", "*.db", "*.sqlite").Wait()
 
 `Wait` returns the answer and whether there is one. `Done` is as in a form.
 The patterns say which files to show, and the user can always ask to see
-them all. A name to write typed with no extension gets the one of the first
+them all (not on Android: see below). A name to write typed with no extension gets the one of the first
 pattern.
 
 While a picker is on the screen the window cannot be used, though it goes
@@ -185,8 +185,11 @@ every system. On Android:
   path, as a database driver does, do not know it. The file may not be
   one of a disk: `Seek` and `Stat` may fail.
 - **A pattern chooses by the kind of file**, where the system knows the
-  extension; with one it does not know, every file is shown. The title is
-  not shown: the picker of the system has its own.
+  extension; with one it does not know, every file is shown. The user
+  cannot ask to see them all, as elsewhere: the picker of the system has no
+  such choice, and a file that its owner takes for another kind cannot be
+  picked. With no patterns all are shown. The title is not shown: the
+  picker of the system has its own.
 - **To write, the user types the name.** With an extension the system
   knows it is added by itself; otherwise the name starts with it.
 - **There is no picker of folders.** What the system gives for one is not
