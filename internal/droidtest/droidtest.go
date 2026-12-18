@@ -13,6 +13,7 @@ package droidtest
 import "C"
 
 import (
+	"fmt"
 	"time"
 	"unsafe"
 )
@@ -76,7 +77,7 @@ func Focus(i int) bool { n, _ := do(C.DT_FOCUS, i, ""); return n == 1 }
 func Checked(i int) bool { n, _ := do(C.DT_CHECKED, i, ""); return n == 1 }
 
 // Kind is what a control is: text, number, password, memo, list, check,
-// view or button.
+// view or button; digits for a number whose keyboard has no sign or point.
 func Kind(i int) string { _, s := do(C.DT_KIND, i, ""); return s }
 
 // Message is what the form in sight complains about: next to a field, or
@@ -107,6 +108,14 @@ func Night(on bool) bool { n, _ := do(C.DT_NIGHT, b(on), ""); return n == 1 }
 
 // Dark says whether the colors are.
 func Dark() bool { n, _ := do(C.DT_DARK, 0, ""); return n == 1 }
+
+// Colors are those of the line where the form in sight complains, and of
+// the form behind it, as RGB; with no form, both are 0.
+func Colors() (line, back uint32) {
+	_, s := do(C.DT_COLORS, 0, "")
+	fmt.Sscanf(s, "%x %x", &line, &back)
+	return line, back
+}
 
 // Key presses a key where the keyboard is, as a keyboard on the screen
 // would; Back is the one of the system. What it does comes after. A window

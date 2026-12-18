@@ -9,6 +9,7 @@
 #include <android/api-level.h>
 #include <jni.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -156,7 +157,9 @@ static const char *kind(JNIEnv *e, jobject v)
             return "password";
         if (t & 0x20000) /* many lines */
             return "memo";
-        return (t & 0xf) == 2 ? "number" : "text";
+        if ((t & 0xf) == 2) /* numbers: with a sign and a point, or bare digits */
+            return (t & 0x3000) == 0x3000 ? "number" : "digits";
+        return "text";
     }
     if (is(e, v, "android/widget/Spinner"))
         return "list";
@@ -208,11 +211,25 @@ static jobject label(JNIEnv *e, jobject v)
     return is(e, before, "android/widget/TextView") && !control(e, before) ? before : NULL;
 }
 
+/* The line of the form, the one a reader of the screen says: shown or not. */
+static jobject complaints(look *l)
+{
+    JNIEnv *e = l->e;
+    jobject all = obj(e, l->form, "getChildAt", "(I)Landroid/view/View;", 0);
+    jint    i, n = num(e, all, "getChildCount", "()I");
+    for (i = 0; i < n; i++) {
+        jobject v = obj(e, all, "getChildAt", "(I)Landroid/view/View;", i);
+        if (num(e, v, "getAccessibilityLiveRegion", "()I") != 0)
+            return v;
+    }
+    return NULL;
+}
+
 static char *message(look *l)
 {
     JNIEnv *e = l->e;
-    jobject all;
-    jint    i, n;
+    jobject line;
+    jint    i;
     for (i = 0; i < l->n; i++) {
         jobject error;
         if (!is(e, l->ctl[i], "android/widget/EditText"))
@@ -221,14 +238,9 @@ static char *message(look *l)
         if (error)
             return utf8(e, error);
     }
-    /* The line of the form, the one a reader of the screen says. */
-    all = obj(e, l->form, "getChildAt", "(I)Landroid/view/View;", 0);
-    n = num(e, all, "getChildCount", "()I");
-    for (i = 0; i < n; i++) {
-        jobject v = obj(e, all, "getChildAt", "(I)Landroid/view/View;", i);
-        if (num(e, v, "getAccessibilityLiveRegion", "()I") != 0 && num(e, v, "getVisibility", "()I") == 0)
-            return text_of(e, v);
-    }
+    line = complaints(l);
+    if (line && num(e, line, "getVisibility", "()I") == 0)
+        return text_of(e, line);
     return strdup("");
 }
 
@@ -396,6 +408,17 @@ static void job(void *ctx, void *window)
     case DT_DARK:
         j->n = (config_field(e, configuration(e, activity), "uiMode") & 0x30) == 0x20;
         break;
+    case DT_COLORS: {
+        jobject line = l.form ? complaints(&l) : NULL;
+        jobject back = l.form ? obj(e, l.form, "getBackground", "()Landroid/graphics/drawable/Drawable;") : NULL;
+        char    s[32];
+        if (!line || !back || !is(e, back, "android/graphics/drawable/ColorDrawable"))
+            break;
+        snprintf(s, sizeof s, "%06x %06x", (unsigned)num(e, line, "getCurrentTextColor", "()I") & 0xffffffu,
+                 (unsigned)num(e, back, "getColor", "()I") & 0xffffffu);
+        j->out = strdup(s);
+        break;
+    }
     }
     /* What Java threw is in the log; the test sees that nothing happened. */
     if ((*e)->ExceptionCheck(e)) {

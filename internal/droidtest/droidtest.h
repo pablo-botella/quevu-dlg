@@ -23,7 +23,8 @@ enum {
     DT_NIGHT,    /* 1 asks for dark colors, 0 for those of the system; 0 if it cannot */
     DT_DARK,     /* whether the colors are dark                     */
     DT_FORMS,    /* how many forms there are, in sight or not       */
-    DT_KEY       /* presses a key where the keyboard is; 0 if the window has not got it */
+    DT_KEY,      /* presses a key where the keyboard is; 0 if the window has not got it */
+    DT_COLORS    /* the line of complaints and the form behind it, "rrggbb rrggbb" */
 };
 
 typedef struct dt_job {

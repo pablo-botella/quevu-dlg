@@ -3,6 +3,7 @@
 package dlg
 
 import (
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -139,6 +140,7 @@ func TestForms(t *testing.T) {
 				t.Errorf("control %d is a %s, not a %s", i, got, k)
 			}
 		}
+		readable(t, "with the colors of the system")
 		if ui.Text(cURL) != "http://a" || ui.Text(cPath) != db || ui.Text(cMethod) != "GET" {
 			t.Fatalf("opened with %q, %q and %q", ui.Text(cURL), ui.Text(cPath), ui.Text(cMethod))
 		}
@@ -277,6 +279,7 @@ func TestForms(t *testing.T) {
 		if got := ui.Text(cURL); got != "kept" {
 			t.Errorf("dark, the field has %q", got)
 		}
+		readable(t, "dark")
 		ui.Night(false)
 		until(t, "the colors of the system", func() bool { return !ui.Dark() })
 		until(t, "the form again", func() bool { return ui.Controls() == controls && ui.Text(cURL) == "kept" })
@@ -366,4 +369,29 @@ func TestForms(t *testing.T) {
 			t.Fatal("a picker after the window gave a path")
 		}
 	})
+}
+
+// readable says whether the complaints of the form in sight can be read
+// on it: 4.5 to 1 at least, the contrast that letters of their size need.
+func readable(t *testing.T, when string) {
+	t.Helper()
+	line, back := ui.Colors()
+	if c := contrast(line, back); c < 4.5 {
+		t.Errorf("%s, the complaints are %06x on %06x: a contrast of %.1f to 1", when, line, back, c)
+	}
+}
+
+// contrast is the one between two colors, as WCAG 2 counts it.
+func contrast(a, b uint32) float64 {
+	light := func(c uint32) float64 {
+		part := func(v uint32) float64 {
+			x := float64(v&0xff) / 255
+			if x <= 0.04045 {
+				return x / 12.92
+			}
+			return math.Pow((x+0.055)/1.055, 2.4)
+		}
+		return 0.2126*part(c>>16) + 0.7152*part(c>>8) + 0.0722*part(c) + 0.05
+	}
+	return math.Max(light(a), light(b)) / math.Min(light(a), light(b))
 }

@@ -195,7 +195,9 @@ final class Form {
 
         message = new TextView(c);
         message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        message.setTextColor(Color.rgb(0xc0, 0x1c, 0x28));
+        // A red that can be read: dark on light colors, light on dark ones.
+        boolean dark = Color.luminance(themed(android.R.attr.colorBackground)) < 0.5f;
+        message.setTextColor(dark ? Color.rgb(0xff, 0x8a, 0x80) : Color.rgb(0xc0, 0x1c, 0x28));
         message.setVisibility(View.GONE);
         // A reader of the screen says it as soon as it changes.
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -276,9 +278,14 @@ final class Form {
         switch (d.kind) {
             case NUMBER:
                 // A duration has letters: it gets a keyboard with them.
-                if (numeric(value))
+                if (numeric(value)) {
                     e.setKeyListener(DigitsKeyListener.getInstance("0123456789-+."));
-                else
+                    // The listener asks for a keyboard of bare digits: this
+                    // one has a sign and a point too. The listener stays, and
+                    // with it the point, in any language.
+                    e.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED
+                            | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                } else
                     e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                 break;
             case PASSWORD:
