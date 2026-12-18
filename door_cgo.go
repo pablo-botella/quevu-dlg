@@ -1,4 +1,4 @@
-//go:build cgo && (windows || (((linux && !android) || darwin) && !quevu_nogui))
+//go:build cgo && (windows || ((linux || darwin) && !quevu_nogui))
 
 package dlg
 
@@ -8,9 +8,9 @@ package dlg
 #cgo windows LDFLAGS: -lole32 -luuid -lshell32 -lgdi32 -luser32
 #cgo darwin CFLAGS: -Wno-deprecated-declarations
 #cgo darwin LDFLAGS: -framework Cocoa
-#cgo linux pkg-config: gtk+-3.0
-#cgo linux CFLAGS: -Wno-deprecated-declarations
-#cgo linux LDFLAGS: -ldl
+#cgo linux,!android pkg-config: gtk+-3.0
+#cgo linux,!android CFLAGS: -Wno-deprecated-declarations
+#cgo linux,!android LDFLAGS: -ldl
 
 #include <stdlib.h>
 #include "dlg.h"

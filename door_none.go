@@ -1,4 +1,4 @@
-//go:build !(cgo && (windows || (((linux && !android) || darwin) && !quevu_nogui)))
+//go:build !(cgo && (windows || ((linux || darwin) && !quevu_nogui)))
 
 package dlg
 

@@ -9,6 +9,13 @@ have `Wait` and `Done`. The fields of a form are made by `Input`,
 take several lines. `SetText` changes the
 words the package shows.
 
+On Android the form lives in Java: `android/java`, which
+`android/classes.sh` turns into `quevu_android.dex`, the file `quevu-apk`
+puts in the package. `dlg_android.c` speaks for the program and finds that
+class and its methods by their names: do not rename them. The tests reach
+the form through `internal/droidtest`, as through `internal/gtktest` on
+Linux; it knows the form by the name of its class, `Form$Page`.
+
 - Never call `Wait` on the goroutine that has to call `Run` before it
   does: the window would never open and the answer would never come.
 - There is no validation by callback and no layout to set: both are left
@@ -146,6 +153,9 @@ the window is hidden or minimized the picker stands by itself. Pickers come
 one at a time. Before `Run` there is nothing to show one on, and the answer
 is no at once.
 
+On Android there are no pickers yet: a picker answers at once, as a user
+who cancels.
+
 ## Language
 
 The package shows very few words of its own, in English. `SetText` changes
@@ -163,15 +173,16 @@ language.
 
 ## Systems
 
-It works on Windows, Linux and macOS, in a build with cgo, which needs a C
-compiler: the same as the window of quevu. Anywhere else it builds and
-nothing is shown: every answer is the one of a user who cancels.
+It works on Windows, Linux, macOS and Android, in a build with cgo, which
+needs a C compiler: the same as the window of quevu. Anywhere else it builds
+and nothing is shown: every answer is the one of a user who cancels.
 
 | System | Made with | Tried |
 |---|---|---|
 | Windows | The controls of the system | By hand and by its tests |
 | Linux | GTK 3 | By its tests |
 | macOS | Cocoa | Only by its tests, in the automated run of the repository: nobody has sat in front of it yet |
+| Android | The views of the system | By its tests, in emulators of Android 8 and 16, and by hand in the one of 16. Not on a phone yet |
 
 On Linux it is made with GTK 3. To build it needs its headers
 (`libgtk-3-dev` on Debian and what comes from it), as the window does. It
@@ -183,6 +194,18 @@ On macOS there is nothing to install besides the command line tools of
 Xcode. The Tab key stops at buttons, lists and boxes to tick only if the user
 has asked the system for it (Keyboard navigation, in its settings); Enter
 and Escape always answer the form.
+
+On Android the form comes in the package that `quevu-apk` makes, as the
+window does: its Java classes are in `quevu_android.dex`. A phone is
+narrow, so each label goes above its field, and the form scrolls up and
+down. Each field brings the keyboard it needs, the one of numbers or the
+one of a password, and its key to go on takes the user to the next field;
+the field being written stays in sight above the keyboard. Back is Cancel.
+With a keyboard with keys, Enter and Escape answer the form as anywhere
+else. What is wrong with a field shows next to it. Turning the phone, or
+changing its colors or the size of its letters, keeps what was written and
+where the keyboard was. With no pickers yet, a field of a file or a folder
+has no button: its path is written by hand.
 
 ## Tests
 
@@ -196,6 +219,11 @@ skipped:
 ```
 xvfb-run -a dbus-run-session -- sh -c 'xfwm4 & sleep 2; go test .'
 ```
+
+On Android `quevu-apk -test` makes an application of them, which writes
+what they say in the log of the system. They need no keyboard: what they
+press goes in through the window, as from a keyboard on the screen. The
+part about dark colors needs Android 12 or later.
 
 ## Demo
 
