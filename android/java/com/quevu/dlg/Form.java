@@ -1,6 +1,7 @@
 package com.quevu.dlg;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
@@ -39,7 +40,7 @@ final class Form {
     // The kinds of field and what the form emits, as in dlg.h.
     private static final int NOTE = 0, TEXT = 1, NUMBER = 2, PASSWORD = 3, CHECK = 4, LIST = 5, MEMO = 6, VIEW = 7,
             FILE = 8, SAVE = 9, FOLDER = 10;
-    private static final int OK = 1, CANCEL = 2;
+    private static final int OK = 1, CANCEL = 2, BROWSE = 3;
     // Keys, as in quevu_guest.h.
     private static final int KEY_ENTER = 1, KEY_ESCAPE = 2, KEY_BACK = 6;
 
@@ -68,6 +69,7 @@ final class Form {
     private long form; // the dlg_form of C, until the tab is over
     private final ViewGroup parent;
     private final String ok, cancel; // cancel is null with one button
+    private final String browse;     // what the button of a file says
     private final ArrayList<Field> fields = new ArrayList<>();
     private ScrollView root;
     private TextView message;
@@ -77,15 +79,16 @@ final class Form {
 
     private static native void emit(long form, int op, byte[] data);
 
-    private Form(long form, ViewGroup parent, String ok, String cancel) {
+    private Form(long form, ViewGroup parent, String ok, String cancel, String browse) {
+        this.browse = browse;
         this.form = form;
         this.parent = parent;
         this.ok = ok;
         this.cancel = cancel;
     }
 
-    static Form make(long form, ViewGroup parent, byte[] ok, byte[] cancel) {
-        return new Form(form, parent, text(ok), cancel == null ? null : text(cancel));
+    static Form make(long form, ViewGroup parent, byte[] ok, byte[] cancel, byte[] browse) {
+        return new Form(form, parent, text(ok), cancel == null ? null : text(cancel), text(browse));
     }
 
     void add(int kind, byte[] label, byte[] value) {
@@ -189,6 +192,27 @@ final class Form {
                 if (tall)
                     p.weight = 1;
                 all.addView(d.ctl, p);
+                // A file is picked with the picker of the system. A folder is
+                // not: what the system gives for one is not a file to open.
+                if (d.kind == FILE || d.kind == SAVE) {
+                    final int at = i;
+                    Button b = new Button(c);
+                    b.setText(browse);
+                    b.setContentDescription(browse + " " + d.label);
+                    b.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            if (form == 0 || busy)
+                                return;
+                            busy = true;
+                            emit(form, BROWSE + at, new byte[0]);
+                        }
+                    });
+                    b.setOnFocusChangeListener(watch);
+                    LinearLayout.LayoutParams bp = row(-2, -2, 2);
+                    bp.gravity = Gravity.END;
+                    all.addView(b, bp);
+                }
             }
             d.ctl.setOnFocusChangeListener(watch);
         }
@@ -438,6 +462,24 @@ final class Form {
             say(s);
             if (v != null)
                 v.requestFocus();
+        }
+    }
+
+    /** What to ask the system with for the file of a field. */
+    Intent ask(int at) {
+        Field d = fields.get(at);
+        StringBuilder patterns = new StringBuilder();
+        for (String p : d.options)
+            patterns.append(p).append((char) 0);
+        return Pick.ask(d.kind, false, bytes(patterns.toString()));
+    }
+
+    /** The file the user picked for a field, written in it. */
+    void picked(int at, byte[] name) {
+        View v = root == null ? null : fields.get(at).ctl;
+        if (v instanceof EditText) {
+            ((EditText) v).setError(null);
+            ((EditText) v).setText(text(name));
         }
     }
 

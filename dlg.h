@@ -85,4 +85,14 @@ typedef struct dlg_pick {
 } dlg_pick;
 void *dlg_pick_fn(void);
 
+#ifdef __ANDROID__
+/*
+ * Opens what a picker of Android gave, a name like content://..., as the
+ * system lets: mode is "r" to read or "wt" to write it anew. Returns the
+ * file descriptor, which is of the caller, or -1 and in *err what went
+ * wrong, malloc'ed, or null if nobody said. For any thread.
+ */
+int dlg_android_open(const char *name, const char *mode, char **err);
+#endif
+
 #endif /* DLG_H */

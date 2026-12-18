@@ -3,6 +3,8 @@
 package dlg
 
 import (
+	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"strings"
@@ -117,7 +119,8 @@ func TestForms(t *testing.T) {
 			Folder("Output", &out),
 		)
 	}
-	// Android has no buttons to browse yet, and Cancel goes before OK.
+	// A file has a button to browse and a folder has none, and Cancel goes
+	// before OK.
 	const (
 		cURL = iota
 		cMethod
@@ -125,6 +128,7 @@ func TestForms(t *testing.T) {
 		cCache
 		cPassword
 		cPath
+		cBrowse
 		cOut
 		cCancel
 		cOK
@@ -134,7 +138,7 @@ func TestForms(t *testing.T) {
 	t.Run("OK writes the variables", func(t *testing.T) {
 		f := open()
 		front(t, controls)
-		kinds := []string{"text", "list", "number", "check", "password", "text", "text", "button", "button"}
+		kinds := []string{"text", "list", "number", "check", "password", "text", "button", "text", "button", "button"}
 		for i, k := range kinds {
 			if got := ui.Kind(i); got != k {
 				t.Errorf("control %d is a %s, not a %s", i, got, k)
@@ -335,18 +339,13 @@ func TestForms(t *testing.T) {
 		gone(t)
 	})
 
-	t.Run("the pickers are not there yet", func(t *testing.T) {
-		for what, pick := range map[string]func() bool{
-			"one":     func() bool { _, ok := PickFile(w, "One").Wait(); return ok },
-			"some":    func() bool { _, ok := PickFiles(w, "Some").Wait(); return ok },
-			"to save": func() bool { _, ok := PickSave(w, "Save", "*.csv").Wait(); return ok },
-			"folder":  func() bool { _, ok := PickFolder(w, "Where").Wait(); return ok },
-		} {
-			got := make(chan bool, 1)
-			go func() { got <- pick() }()
-			if answer(t, what, got) {
-				t.Errorf("%s: a picker gave something", what)
-			}
+	t.Run("a folder is not picked", func(t *testing.T) {
+		// What Android gives for a folder is not a file to open: the
+		// picker answers at once, as a user who cancels.
+		got := make(chan bool, 1)
+		go func() { _, ok := PickFolder(w, "Where").Wait(); got <- ok }()
+		if answer(t, "the folder", got) {
+			t.Error("the picker of folders gave something")
 		}
 	})
 
@@ -426,6 +425,12 @@ func TestForms(t *testing.T) {
 		f := open()
 		front(t, controls)
 		ui.SetText(cURL, "lost")
+		// The picker of the system is another program, and nobody is here
+		// to answer it: the end of the window closes it, and that is a
+		// cancel for the field and for the picker that waited its turn.
+		ui.Click(cBrowse)
+		late := PickFile(w, "Left open", "*.db")
+		time.Sleep(2 * time.Second)
 		w.Quit()
 		if err := answer(t, "Run", ran); err != nil {
 			t.Fatal(err)
@@ -433,6 +438,12 @@ func TestForms(t *testing.T) {
 		answer(t, "the form", f.Done())
 		if f.Wait() || url != "http://ñ" {
 			t.Fatal("the form was accepted")
+		}
+		if name, ok := late.Wait(); ok {
+			t.Fatalf("a picker nobody answered gave %q", name)
+		}
+		if path != db {
+			t.Fatalf("a picker nobody answered wrote %q", path)
 		}
 		if Form(w, "Late", Input("Url", &url)).Wait() {
 			t.Fatal("a form after the window was accepted")
@@ -466,4 +477,22 @@ func contrast(a, b uint32) float64 {
 		return 0.2126*part(c>>16) + 0.7152*part(c>>8) + 0.0722*part(c) + 0.05
 	}
 	return math.Max(light(a), light(b)) / math.Min(light(a), light(b))
+}
+
+// A name of the system is asked of the system, with a window or without:
+// one that nobody has is an error, and so is one to write.
+func TestANameNobodyHas(t *testing.T) {
+	const name = "content://com.example.nobody.documents/document/1"
+	for what, open := range map[string]func(string) (*os.File, error){"Open": Open, "Create": Create} {
+		f, err := open(name)
+		if err == nil {
+			f.Close()
+			t.Fatalf("%s opened it", what)
+		}
+		var at *fs.PathError
+		if !errors.As(err, &at) || at.Path != name {
+			t.Fatalf("%s: %v", what, err)
+		}
+		t.Logf("%s: %v", what, err)
+	}
 }

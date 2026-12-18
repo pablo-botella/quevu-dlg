@@ -25,6 +25,14 @@ class and its methods by their names: do not rename them. The tests reach
 the form through `internal/droidtest`, as through `internal/gtktest` on
 Linux; it knows the form by the name of its class, `Form$Page`.
 
+The pickers of Android are in `Pick.java`, and `Form.java` uses it for the
+button of a file. A picker there is another program: `dlg_android.c` opens
+it with `start` of `quevu_android`, holds the call and releases it with
+the answer. `Open` and `Create` (`open_android.go`) reach Java with no
+window through `quevu_android_java` of `quevu_guest.h`, which needs a
+quevu later than v0.0.5. No test can answer a picker of the system: the
+tests leave one open and end the window, and the rest is tried by hand.
+
 - Never call `Wait` on the goroutine that has to call `Run` before it
   does: the window would never open and the answer would never come.
 - There is no validation by callback and no layout to set: both are left

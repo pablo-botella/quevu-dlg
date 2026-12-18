@@ -19,6 +19,14 @@ class and its methods by their names: do not rename them. The tests reach
 the form through `internal/droidtest`, as through `internal/gtktest` on
 Linux; it knows the form by the name of its class, `Form$Page`.
 
+The pickers of Android are in `Pick.java`, and `Form.java` uses it for the
+button of a file. A picker there is another program: `dlg_android.c` opens
+it with `start` of `quevu_android`, holds the call and releases it with
+the answer. `Open` and `Create` (`open_android.go`) reach Java with no
+window through `quevu_android_java` of `quevu_guest.h`, which needs a
+quevu later than v0.0.5. No test can answer a picker of the system: the
+tests leave one open and end the window, and the rest is tried by hand.
+
 - Never call `Wait` on the goroutine that has to call `Run` before it
   does: the window would never open and the answer would never come.
 - There is no validation by callback and no layout to set: both are left
@@ -175,8 +183,43 @@ the window is hidden or minimized the picker stands by itself. Pickers come
 one at a time. Before `Run` there is nothing to show one on, and the answer
 is no at once.
 
-On Android there are no pickers yet: a picker answers at once, as a user
-who cancels.
+On Android the pickers are the ones of the system, and they give no
+paths: what the user picks comes as the name the system has for it, which
+starts with `content://` and only the system opens. `dlg.Open` and
+`dlg.Create` open it:
+
+```go
+name, ok := dlg.PickFile(w, "Open database", "*.db").Wait()
+if !ok {
+	return
+}
+f, err := dlg.Open(name) // os.Open, where a picker gives a path
+```
+
+| Function | What it is |
+|---|---|
+| `Open(name)` | `os.Open`, for what `PickFile`, `PickFiles` or a `File` field gave |
+| `Create(name)` | `os.Create`, for what `PickSave` or a `SaveFile` field gave: the file is left empty |
+
+A program that opens what its pickers give with these two runs the same on
+every system. On Android:
+
+- **The name can be kept**, in a configuration for instance. The system
+  remembers that the user gave that file to the program, from one run to
+  the next, and `Open` works with no window open. It lasts while whoever
+  has the file allows it: after that the error is `fs.ErrPermission`, or
+  `fs.ErrNotExist` if the file is gone.
+- **It is a name, not a path.** `os.Open`, `filepath` and what takes a
+  path, as a database driver does, do not know it. The file may not be
+  one of a disk: `Seek` and `Stat` may fail.
+- **A pattern chooses by the kind of file**, where the system knows the
+  extension; with one it does not know, every file is shown. The title is
+  not shown: the picker of the system has its own.
+- **To write, the user types the name.** With an extension the system
+  knows it is added by itself; otherwise the name starts with it.
+- **There is no picker of folders.** What the system gives for one is not
+  a file to open: `PickFolder` answers at once, as a user who cancels, and
+  a `Folder` field has no button, only its text.
 
 ## Language
 
@@ -205,7 +248,7 @@ and nothing is shown: every answer is the one of a user who cancels.
 | Windows | The controls of the system | By hand and by its tests |
 | Linux | GTK 3 | By its tests |
 | macOS | Cocoa | Only by its tests, in the automated run of the repository: nobody has sat in front of it yet |
-| Android | The views of the system | By its tests, in emulators of Android 8 and 16, and by hand in the one of 16. Not on a phone yet |
+| Android | The views of the system | By its tests, in emulators of Android 8 and 16 and on a phone with Android 16. The pickers, by hand in the two emulators |
 
 On Linux it is made with GTK 3. To build it needs its headers
 (`libgtk-3-dev` on Debian and what comes from it), as the window does. It

@@ -108,6 +108,10 @@ func (f *FormTab) Close() {
 // Picker is a picker of the system that was opened. T is what it gives:
 // a path, or a list of them.
 //
+// On Android it gives no path but the name the system has for the file,
+// which starts with content://: Open and Create open it, as they open a
+// path anywhere else.
+//
 // While it is on the screen the window cannot be used, unless the window
 // is hidden or minimized: then the picker stands by itself. There is no
 // way to close it from the program. One opened while another is on the
@@ -148,7 +152,8 @@ func PickSave(w *qui.Window, title string, patterns ...string) *Picker[string] {
 	return open(w, kindSave, false, title, patterns, first)
 }
 
-// PickFolder asks for a folder.
+// PickFolder asks for a folder. On Android there is no such picker, and
+// the answer is the one of a user who cancels.
 func PickFolder(w *qui.Window, title string) *Picker[string] {
 	return open(w, kindFolder, false, title, nil, first)
 }
