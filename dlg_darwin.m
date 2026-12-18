@@ -35,7 +35,7 @@ typedef struct field {
 
 struct dlg_form {
     quevu_guest guest;
-    char       *ok, *cancel, *browse, *all_files;
+    char       *ok, *cancel, *browse, *all_files; /* cancel is null with one button */
     field      *fields;
     int         nfields;
 
@@ -44,7 +44,7 @@ struct dlg_form {
     NSScrollView *root;
     NSView       *page;
     NSTextField  *message;
-    NSButton     *ok_btn, *cancel_btn;
+    NSButton     *ok_btn, *cancel_btn; /* no cancel_btn with one button */
     DLGEar       *ear;
     NSView       *last; /* the control that had the keyboard */
     int           busy; /* an event is being attended to */
@@ -59,7 +59,7 @@ dlg_form *dlg_form_new(const char *ok, const char *cancel, const char *browse, c
     dlg_form *f = dlg_realloc(NULL, sizeof *f);
     memset(f, 0, sizeof *f);
     f->ok = dlg_copy(ok);
-    f->cancel = dlg_copy(cancel);
+    f->cancel = cancel ? dlg_copy(cancel) : NULL;
     f->browse = dlg_copy(browse);
     f->all_files = dlg_copy(all_files);
     return f;
@@ -471,9 +471,13 @@ static CGFloat place(dlg_form *f, CGFloat width, CGFloat spare)
         y += high + GAP;
     }
     y += GAP;
-    b = MAX(BUTTON, MAX(wanted(f->ok_btn, FAR).width, wanted(f->cancel_btn, FAR).width) + 8);
+    b = wanted(f->ok_btn, FAR).width;
+    if (f->cancel_btn)
+        b = MAX(b, wanted(f->cancel_btn, FAR).width);
+    b = MAX(BUTTON, b + 8);
     [f->ok_btn setFrame:NSMakeRect(left, y, b, row)];
-    [f->cancel_btn setFrame:NSMakeRect(left + b + GAP, y, b, row)];
+    if (f->cancel_btn)
+        [f->cancel_btn setFrame:NSMakeRect(left + b + GAP, y, b, row)];
     return y + row + PAD;
 }
 
@@ -508,7 +512,8 @@ static void chain(dlg_form *f)
             [all addObject:f->fields[i].browse];
     }
     [all addObject:f->ok_btn];
-    [all addObject:f->cancel_btn];
+    if (f->cancel_btn)
+        [all addObject:f->cancel_btn];
     n = [all count];
     for (k = 0; k < n; k++)
         [(NSView *)[all objectAtIndex:k] setNextKeyView:[all objectAtIndex:(k + 1) % n]];
@@ -547,8 +552,10 @@ static int32_t guest_create(void *ctx, const quevu_site *site)
     /* It looks like the one that Enter presses. */
     [f->ok_btn setKeyEquivalent:@"\r"];
     [f->page addSubview:f->ok_btn];
-    f->cancel_btn = new_button(f, f->cancel, @selector(cancel:));
-    [f->page addSubview:f->cancel_btn];
+    if (f->cancel) {
+        f->cancel_btn = new_button(f, f->cancel, @selector(cancel:));
+        [f->page addSubview:f->cancel_btn];
+    }
     chain(f);
 
     [f->root setDocumentView:f->page];
@@ -620,8 +627,9 @@ static int32_t guest_key(void *ctx, uint32_t key, uint32_t mods)
             return 1;
         }
     }
-    /* Enter on a button is that button; anywhere else it is OK. */
-    emit(f, key == QUEVU_KEY_ESCAPE || h == f->cancel_btn ? DLG_CANCEL : DLG_OK);
+    /* Enter on a button is that button; anywhere else it is OK. Escape is
+     * Cancel, and with no Cancel, the one button there is. */
+    emit(f, f->cancel_btn && (key == QUEVU_KEY_ESCAPE || h == f->cancel_btn) ? DLG_CANCEL : DLG_OK);
     return 1;
 }
 

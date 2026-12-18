@@ -43,10 +43,14 @@ func (s *cstrings) free() {
 
 // form opens the tab of a form. run attends to it until it is over, and
 // says whether the user pressed OK.
-func form(w *qui.Window, title string, fields []Field) (tab *qui.HostTab, run func() bool) {
+func form(w *qui.Window, title string, fields []Field, b buttons) (tab *qui.HostTab, run func() bool) {
 	var cs cstrings
 	defer cs.free()
-	f := C.dlg_form_new(cs.of(textOf(TextOK)), cs.of(textOf(TextCancel)), cs.of(textOf(TextBrowse)), cs.of(textOf(TextAllFiles)))
+	var cancel *C.char // null: OK is the only button
+	if !b.one {
+		cancel = cs.of(b.cancel)
+	}
+	f := C.dlg_form_new(cs.of(b.ok), cancel, cs.of(textOf(TextBrowse)), cs.of(textOf(TextAllFiles)))
 	for _, d := range fields {
 		value := d.value
 		if d.lines > 0 {

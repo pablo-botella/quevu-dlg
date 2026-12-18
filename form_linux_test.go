@@ -421,6 +421,70 @@ func TestForms(t *testing.T) {
 		}
 	})
 
+	t.Run("one button, and words of its own", func(t *testing.T) {
+		// The one button is OK, whichever way it is pressed.
+		for what, leave := range map[string]func(){
+			"Enter":      func() { ui.Key(ui.Return) },
+			"Escape":     func() { ui.Key(ui.Escape) },
+			"the button": func() { ui.Click(0) },
+		} {
+			f := Form(w, "About", Note("Version 1.2"), Buttons("Close"))
+			front(1)
+			if got := ui.Text(0); got != "Close" {
+				t.Fatalf("%s: the button says %q", what, got)
+			}
+			leave()
+			answer(t, what, f.Done())
+			if !f.Wait() {
+				t.Fatalf("%s: the one button was not OK", what)
+			}
+			gone()
+		}
+
+		// With something to fill in, Escape accepts it too.
+		who := "nobody"
+		f := Form(w, "Who", Input("Name", &who), Buttons(""))
+		front(2)
+		if got := ui.Text(1); got != "OK" {
+			t.Fatalf("the button says %q", got)
+		}
+		ui.SetText(0, "somebody")
+		ui.Key(ui.Escape)
+		answer(t, "Escape", f.Done())
+		if !f.Wait() || who != "somebody" {
+			t.Fatalf("Escape on the one button: %v, %q", f.Wait(), who)
+		}
+		gone()
+
+		// Each form has its words: two at once do not mix them.
+		one := Form(w, "One", Input("Name", &who), Buttons("Save", "Discard"))
+		front(3)
+		two := Form(w, "Two", Note("Two"), Buttons("Go on"))
+		front(1)
+		if got := ui.Text(0); got != "Go on" {
+			t.Errorf("the second says %q", got)
+		}
+		one.Select()
+		front(3)
+		if ui.Text(1) != "Save" || ui.Text(2) != "Discard" {
+			t.Errorf("the first says %q and %q", ui.Text(1), ui.Text(2))
+		}
+		ui.SetText(0, "lost")
+		ui.Key(ui.Escape)
+		answer(t, "Escape", one.Done())
+		if one.Wait() || who != "somebody" {
+			t.Fatalf("Escape with a Cancel: %v, %q", one.Wait(), who)
+		}
+		two.Select()
+		front(1)
+		ui.Key(ui.Return)
+		answer(t, "Enter", two.Done())
+		if !two.Wait() {
+			t.Fatal("Enter on the one button was not OK")
+		}
+		gone()
+	})
+
 	t.Run("the end of the window is a cancel", func(t *testing.T) {
 		f := open()
 		front(controls)

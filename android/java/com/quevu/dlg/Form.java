@@ -67,11 +67,11 @@ final class Form {
 
     private long form; // the dlg_form of C, until the tab is over
     private final ViewGroup parent;
-    private final String ok, cancel;
+    private final String ok, cancel; // cancel is null with one button
     private final ArrayList<Field> fields = new ArrayList<>();
     private ScrollView root;
     private TextView message;
-    private Button okButton, cancelButton;
+    private Button okButton, cancelButton; // no cancelButton with one button
     private View last;    // what had the keyboard, for when the tab is back
     private boolean busy; // an event is with the program, which says when it is done
 
@@ -85,7 +85,7 @@ final class Form {
     }
 
     static Form make(long form, ViewGroup parent, byte[] ok, byte[] cancel) {
-        return new Form(form, parent, text(ok), text(cancel));
+        return new Form(form, parent, text(ok), cancel == null ? null : text(cancel));
     }
 
     void add(int kind, byte[] label, byte[] value) {
@@ -206,25 +206,28 @@ final class Form {
         LinearLayout buttons = new LinearLayout(c);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.END);
-        cancelButton = new Button(c);
-        cancelButton.setText(cancel);
+        cancelButton = null;
+        if (cancel != null) {
+            cancelButton = new Button(c);
+            cancelButton.setText(cancel);
+            cancelButton.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    send(CANCEL);
+                }
+            });
+            cancelButton.setOnFocusChangeListener(watch);
+            buttons.addView(cancelButton, new LinearLayout.LayoutParams(-2, -2));
+        }
         okButton = new Button(c);
         okButton.setText(ok);
-        cancelButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                send(CANCEL);
-            }
-        });
         okButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 send(OK);
             }
         });
-        cancelButton.setOnFocusChangeListener(watch);
         okButton.setOnFocusChangeListener(watch);
-        buttons.addView(cancelButton, new LinearLayout.LayoutParams(-2, -2));
         buttons.addView(okButton, new LinearLayout.LayoutParams(-2, -2));
         all.addView(buttons, row(-1, -2, 12));
 
@@ -400,14 +403,15 @@ final class Form {
     }
 
     /**
-     * A key for the form: 1 if it was used. Back and Escape cancel. Enter
-     * starts a line in a memo, is the button it is on, and anywhere else OK.
+     * A key for the form: 1 if it was used. Back and Escape cancel, or
+     * press the one button there is. Enter starts a line in a memo, is the
+     * button it is on, and anywhere else OK.
      */
     int key(int k, int mods) {
         if (root == null)
             return 0;
         if (k == KEY_BACK || k == KEY_ESCAPE && mods == 0) {
-            send(CANCEL);
+            send(cancelButton != null ? CANCEL : OK);
             return 1;
         }
         if (k != KEY_ENTER || mods != 0)
@@ -416,7 +420,7 @@ final class Form {
         for (Field d : fields)
             if (d.kind == MEMO && d.ctl == h)
                 return 0;
-        send(h == cancelButton ? CANCEL : OK);
+        send(cancelButton != null && h == cancelButton ? CANCEL : OK);
         return 1;
     }
 
@@ -465,7 +469,7 @@ final class Form {
             if (d.ctl != null && d.ctl == h)
                 focused = i;
         }
-        boolean onOk = h == okButton, onCancel = h == cancelButton;
+        boolean onOk = h == okButton, onCancel = cancelButton != null && h == cancelButton;
         String said = message.getText().toString();
         parent.removeView(root);
         last = null;

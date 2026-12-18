@@ -13,7 +13,10 @@ and file pickers for a window of `github.com/pablo-botella/quevu/qui`.
 have `Wait` and `Done`. The fields of a form are made by `Input`,
 `Password`, `Memo`, `File`, `SaveFile`, `Folder`, `Note` and `View`, and `.Wrap()` on any of them lets a long label
 take several lines. `SetText` changes the
-words the package shows.
+words the package shows. `Buttons`, in the same list, gives one form the
+words of its buttons, or a single button. It is a `Field` of a kind that
+never reaches C: `Form` takes it out first, so the numbers of the fields
+in C (`DLG_BROWSE + i`, the values of OK) do not move.
 
 On Android the form lives in Java: `android/java`, which
 `android/classes.sh` turns into `quevu_android.dex`, the file `quevu-apk`

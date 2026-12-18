@@ -1,6 +1,7 @@
 package dlg
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"reflect"
@@ -27,7 +28,12 @@ const (
 	kindFolder
 )
 
-// Field is one line of a form. The functions of this package make them.
+// kindButtons is not a line of the form but what its buttons say. It never
+// reaches C, so it is not among the numbers of dlg.h.
+const kindButtons kind = -1
+
+// Field is one line of a form, or, made by Buttons, what its buttons say.
+// The functions of this package make them.
 type Field struct {
 	kind    kind
 	label   string
@@ -43,7 +49,7 @@ type Field struct {
 // Wrap returns the field with its whole label in sight, in as many lines as
 // it takes; it may have line ends of its own. Without it a label is one
 // line, cut short where its place ends. It changes nothing in a Note, which
-// is always whole.
+// is always whole, nor in Buttons.
 func (f Field) Wrap() Field {
 	f.wrap = true
 	return f
@@ -136,6 +142,48 @@ func Folder(label string, v *string) Field { return textField(kindFolder, label,
 
 // Note is a text across the form, with nothing to fill in.
 func Note(text string) Field { return Field{kind: kindNote, label: text} }
+
+// Buttons gives the form the words of its buttons. With no cancel the form
+// has only one button: Enter and Escape both press it, and so does Back on
+// Android, and it is OK, with the fields read and checked as with any OK.
+// A form with something to fill in had better keep Cancel. An empty text
+// is the one of SetText. It is not a line of the form: it may go anywhere
+// in the list, and if there are several the last one counts.
+//
+//	dlg.Form(w, "About", dlg.Note("Version 1.2"), dlg.Buttons("Close"))
+//
+// More than one cancel is a mistake in the program, and it panics.
+func Buttons(ok string, cancel ...string) Field {
+	if len(cancel) > 1 {
+		panic(fmt.Sprintf("dlg: Buttons takes one cancel at most, not %d", len(cancel)))
+	}
+	return Field{kind: kindButtons, label: ok, options: slices.Clone(cancel)}
+}
+
+// buttons is what the buttons of a form say. With one there is no Cancel.
+type buttons struct {
+	ok, cancel string
+	one        bool
+}
+
+// split takes what the buttons say out of the fields of a form. The lines
+// are what is left, in the order the form numbers them. The texts left
+// empty are the ones of SetText now.
+func split(fields []Field) (lines []Field, b buttons) {
+	b = buttons{ok: textOf(TextOK), cancel: textOf(TextCancel)}
+	lines = make([]Field, 0, len(fields))
+	for _, d := range fields {
+		if d.kind != kindButtons {
+			lines = append(lines, d)
+			continue
+		}
+		b = buttons{ok: cmp.Or(d.label, textOf(TextOK)), one: len(d.options) == 0}
+		if !b.one {
+			b.cancel = cmp.Or(d.options[0], textOf(TextCancel))
+		}
+	}
+	return lines, b
+}
 
 func textField(k kind, label string, v *string, options []string) Field {
 	if v == nil {

@@ -350,6 +350,78 @@ func TestForms(t *testing.T) {
 		}
 	})
 
+	t.Run("one button, and words of its own", func(t *testing.T) {
+		// With nothing to fill in, a button may not take the keyboard: it
+		// does not while the user touches the screen.
+		shown := func(t *testing.T, n int) {
+			t.Helper()
+			until(t, "a form with nothing to fill in", func() bool { return ui.Controls() == n })
+		}
+		// The one button is OK, whichever way it is pressed.
+		for what, leave := range map[string]func(){
+			"Back":       func() { ui.Key(ui.Back) },
+			"Enter":      func() { ui.Key(ui.Enter) },
+			"Escape":     func() { ui.Key(ui.Escape) },
+			"the button": func() { ui.Click(0) },
+		} {
+			f := Form(w, "About", Note("Version 1.2"), Buttons("Close"))
+			shown(t, 1)
+			if ui.Kind(0) != "button" || ui.Text(0) != "Close" {
+				t.Fatalf("%s: a %s that says %q", what, ui.Kind(0), ui.Text(0))
+			}
+			leave()
+			answer(t, what, f.Done())
+			if !f.Wait() {
+				t.Fatalf("%s: the one button was not OK", what)
+			}
+			gone(t)
+		}
+
+		// With something to fill in, Escape accepts it too.
+		who := "nobody"
+		f := Form(w, "Who", Input("Name", &who), Buttons(""))
+		front(t, 2)
+		if got := ui.Text(1); got != "OK" {
+			t.Fatalf("the button says %q", got)
+		}
+		ui.SetText(0, "somebody")
+		ui.Key(ui.Escape)
+		answer(t, "Escape", f.Done())
+		if !f.Wait() || who != "somebody" {
+			t.Fatalf("Escape on the one button: %v, %q", f.Wait(), who)
+		}
+		gone(t)
+
+		// Each form has its words: two at once do not mix them. Cancel
+		// goes before OK.
+		one := Form(w, "One", Input("Name", &who), Buttons("Save", "Discard"))
+		front(t, 3)
+		two := Form(w, "Two", Note("Two"), Buttons("Go on"))
+		shown(t, 1)
+		if got := ui.Text(0); got != "Go on" {
+			t.Errorf("the second says %q", got)
+		}
+		one.Select()
+		front(t, 3)
+		if ui.Text(1) != "Discard" || ui.Text(2) != "Save" {
+			t.Errorf("the first says %q and %q", ui.Text(1), ui.Text(2))
+		}
+		ui.SetText(0, "lost")
+		ui.Key(ui.Back)
+		answer(t, "Back", one.Done())
+		if one.Wait() || who != "somebody" {
+			t.Fatalf("Back with a Cancel: %v, %q", one.Wait(), who)
+		}
+		two.Select()
+		shown(t, 1)
+		ui.Key(ui.Enter)
+		answer(t, "Enter", two.Done())
+		if !two.Wait() {
+			t.Fatal("Enter on the one button was not OK")
+		}
+		gone(t)
+	})
+
 	t.Run("the end of the window is a cancel", func(t *testing.T) {
 		f := open()
 		front(t, controls)

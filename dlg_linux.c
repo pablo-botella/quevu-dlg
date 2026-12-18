@@ -28,12 +28,12 @@ typedef struct field {
 
 struct dlg_form {
     quevu_guest guest;
-    char       *ok, *cancel, *browse, *all_files;
+    char       *ok, *cancel, *browse, *all_files; /* cancel is null with one button */
     field      *fields;
     int         nfields;
 
     /* The thread of the window. */
-    GtkWidget *window, *root, *message, *ok_btn, *cancel_btn;
+    GtkWidget *window, *root, *message, *ok_btn, *cancel_btn; /* no cancel_btn with one button */
     GtkWidget *last;    /* the widget that had the keyboard */
     gulong     watcher; /* what tells who has it */
     int        busy;    /* an event is being attended to */
@@ -47,7 +47,7 @@ dlg_form *dlg_form_new(const char *ok, const char *cancel, const char *browse, c
 {
     dlg_form *f = dlg_alloc(sizeof *f);
     f->ok = dlg_copy(ok);
-    f->cancel = dlg_copy(cancel);
+    f->cancel = cancel ? dlg_copy(cancel) : NULL;
     f->browse = dlg_copy(browse);
     f->all_files = dlg_copy(all_files);
     return f;
@@ -429,12 +429,14 @@ static void fill(dlg_form *f, GtkGrid *grid)
     G(gtk_widget_set_halign)(buttons, GTK_ALIGN_START);
     G(gtk_widget_set_margin_top)(buttons, GAP);
     f->ok_btn = G(gtk_button_new_with_label)(f->ok);
-    f->cancel_btn = G(gtk_button_new_with_label)(f->cancel);
     SIGNAL(f->ok_btn, "clicked", on_ok, f);
-    SIGNAL(f->cancel_btn, "clicked", on_cancel, f);
     G(gtk_widget_set_size_request)(f->ok_btn, 88, -1);
     G(gtk_box_pack_start)((GtkBox *)buttons, f->ok_btn, TRUE, TRUE, 0);
-    G(gtk_box_pack_start)((GtkBox *)buttons, f->cancel_btn, TRUE, TRUE, 0);
+    if (f->cancel) {
+        f->cancel_btn = G(gtk_button_new_with_label)(f->cancel);
+        SIGNAL(f->cancel_btn, "clicked", on_cancel, f);
+        G(gtk_box_pack_start)((GtkBox *)buttons, f->cancel_btn, TRUE, TRUE, 0);
+    }
     G(gtk_grid_attach)(grid, buttons, 1, f->nfields + 1, 1, 1);
 }
 
@@ -530,8 +532,9 @@ static int32_t guest_key(void *ctx, uint32_t key, uint32_t mods)
             return 1;
         }
     }
-    /* Enter on a button is that button; anywhere else it is OK. */
-    emit(f, key == QUEVU_KEY_ESCAPE || h == f->cancel_btn ? DLG_CANCEL : DLG_OK);
+    /* Enter on a button is that button; anywhere else it is OK. Escape is
+     * Cancel, and with no Cancel, the one button there is. */
+    emit(f, f->cancel_btn && (key == QUEVU_KEY_ESCAPE || h == f->cancel_btn) ? DLG_CANCEL : DLG_OK);
     return 1;
 }
 

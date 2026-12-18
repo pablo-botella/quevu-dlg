@@ -25,12 +25,12 @@ typedef struct field {
 
 struct dlg_form {
     quevu_guest guest;
-    WCHAR      *ok, *cancel, *browse, *all_files;
+    WCHAR      *ok, *cancel, *browse, *all_files; /* cancel is null with one button */
     field      *fields;
     int         nfields;
 
     /* The thread of the window. */
-    HWND  box, message, ok_btn, cancel_btn;
+    HWND  box, message, ok_btn, cancel_btn; /* no cancel_btn with one button */
     HWND  last; /* the control that had the keyboard */
     HFONT font;
     int   dpi, scroll;
@@ -45,7 +45,7 @@ dlg_form *dlg_form_new(const char *ok, const char *cancel, const char *browse, c
 {
     dlg_form *f = dlg_alloc(sizeof *f);
     f->ok = dlg_widen(ok);
-    f->cancel = dlg_widen(cancel);
+    f->cancel = cancel ? dlg_widen(cancel) : NULL;
     f->browse = dlg_widen(browse);
     f->all_files = dlg_widen(all_files);
     return f;
@@ -280,7 +280,7 @@ static int arrange(dlg_form *f, int width, int spare, int move)
         y += h + gap;
     y += gap;
     btn_w = measure(dc, f->ok, 0).cx + sc(f, 24);
-    cancel_w = measure(dc, f->cancel, 0).cx + sc(f, 24);
+    cancel_w = f->cancel ? measure(dc, f->cancel, 0).cx + sc(f, 24) : 0;
     if (btn_w < cancel_w)
         btn_w = cancel_w;
     if (btn_w < sc(f, 88))
@@ -288,7 +288,8 @@ static int arrange(dlg_form *f, int width, int spare, int move)
     h = row + sc(f, 2);
     if (move) {
         MoveWindow(f->ok_btn, x, y, btn_w, h, TRUE);
-        MoveWindow(f->cancel_btn, x + btn_w + gap, y, btn_w, h, TRUE);
+        if (f->cancel_btn)
+            MoveWindow(f->cancel_btn, x + btn_w + gap, y, btn_w, h, TRUE);
     }
     y += h + pad;
 
@@ -590,7 +591,8 @@ static int32_t guest_create(void *ctx, const quevu_site *site)
         add_field(f, i);
     f->message = add(f, L"STATIC", L"", SS_NOPREFIX | SS_EDITCONTROL, 0, 0);
     f->ok_btn = add_button(f, f->ok, BS_DEFPUSHBUTTON, ID_OK);
-    f->cancel_btn = add_button(f, f->cancel, BS_PUSHBUTTON, ID_CANCEL);
+    if (f->cancel)
+        f->cancel_btn = add_button(f, f->cancel, BS_PUSHBUTTON, ID_CANCEL);
     set_fonts(f);
     SetWindowLongPtrW(f->box, GWLP_USERDATA, (LONG_PTR)f);
 
@@ -621,7 +623,7 @@ static void guest_focus(void *ctx, int32_t how)
         }
     /* Back from another tab, the user goes on where they were. */
     if (how == QUEVU_FOCUS_BACKWARD)
-        enter(f->cancel_btn);
+        enter(f->cancel_btn ? f->cancel_btn : f->ok_btn);
     else
         enter(how == QUEVU_FOCUS_DIRECT && f->last ? f->last : first);
 }
@@ -647,8 +649,9 @@ static int32_t guest_key(void *ctx, uint32_t key, uint32_t mods)
             return 1;
         }
     }
-    /* Enter on a button is that button; anywhere else it is OK. */
-    emit(f, key == QUEVU_KEY_ESCAPE || h == f->cancel_btn ? DLG_CANCEL : DLG_OK);
+    /* Enter on a button is that button; anywhere else it is OK. Escape is
+     * Cancel, and with no Cancel, the one button there is. */
+    emit(f, f->cancel_btn && (key == QUEVU_KEY_ESCAPE || h == f->cancel_btn) ? DLG_CANCEL : DLG_OK);
     return 1;
 }
 

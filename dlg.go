@@ -43,10 +43,11 @@ type FormTab struct {
 	ok   bool // written before done is closed
 }
 
-// Form opens a tab with the fields given and the buttons OK and Cancel,
-// and brings it to the front. Enter is OK and Escape is Cancel. If the
-// window is hidden or minimized, it comes back. The user can go to other
-// tabs and return: the form waits for them as they left it.
+// Form opens a tab with the fields given and the buttons OK and Cancel, or
+// the ones of Buttons, and brings it to the front: if a picker is on the
+// screen, when the picker is closed. Enter is OK and Escape is Cancel. If
+// the window is hidden or minimized, it comes back. The user can go to
+// other tabs and return: the form waits for them as they left it.
 //
 // It may be called before Run: the form is there when the window opens.
 //
@@ -58,9 +59,10 @@ type FormTab struct {
 // write them, nor read them without having waited.
 func Form(w *qui.Window, title string, fields ...Field) *FormTab {
 	f := &FormTab{done: make(chan struct{})}
+	lines, b := split(fields)
 	var run func() bool
 	if w != nil {
-		f.tab, run = form(w, title, fields)
+		f.tab, run = form(w, title, lines, b)
 	}
 	if f.tab == nil {
 		close(f.done)
@@ -93,9 +95,10 @@ func (f *FormTab) Select() {
 	}
 }
 
-// Close closes the form, as if the user canceled. It does not wait. If
-// the user had already pressed OK, the answer is still OK; and if a picker
-// of the form is open, the form goes when it does.
+// Close closes the form, as if the user canceled, even one with a single
+// button. It does not wait. If the user had already pressed OK, the answer
+// is still OK; and if a picker of the form is open, the form goes when it
+// does.
 func (f *FormTab) Close() {
 	if f.tab != nil {
 		f.tab.Close()

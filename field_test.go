@@ -98,6 +98,7 @@ func TestMistakesPanic(t *testing.T) {
 		"a bad choice":     func() { Input("x", &n, "1", "two") },
 		"a nil memo":       func() { Memo("x", nil, 5) },
 		"a nil path":       func() { File("x", nil) },
+		"two cancels":      func() { Buttons("OK", "Cancel", "No") },
 	} {
 		func() {
 			defer func() {
@@ -110,6 +111,45 @@ func TestMistakesPanic(t *testing.T) {
 	}
 }
 
+// What the buttons say is not a line of the form: the lines keep their
+// numbers wherever it goes.
+func TestButtons(t *testing.T) {
+	SetText(TextOK, "Vale")
+	SetText(TextCancel, "Cancelar")
+	t.Cleanup(func() {
+		SetText(TextOK, "OK")
+		SetText(TextCancel, "Cancel")
+	})
+	s := ""
+	for _, c := range []struct {
+		name   string
+		fields []Field
+		want   buttons
+	}{
+		{"none", nil, buttons{ok: "Vale", cancel: "Cancelar"}},
+		{"one", []Field{Buttons("Close")}, buttons{ok: "Close", one: true}},
+		{"one of SetText", []Field{Buttons("")}, buttons{ok: "Vale", one: true}},
+		{"two", []Field{Buttons("Save", "Discard")}, buttons{ok: "Save", cancel: "Discard"}},
+		{"two of SetText", []Field{Buttons("", "")}, buttons{ok: "Vale", cancel: "Cancelar"}},
+		{"the last counts", []Field{Buttons("Close"), Buttons("Save", "")}, buttons{ok: "Save", cancel: "Cancelar"}},
+		{"wrapped", []Field{Buttons("Close").Wrap()}, buttons{ok: "Close", one: true}},
+	} {
+		fields := append([]Field{Note("first"), Input("second", &s)}, c.fields...)
+		fields = append(fields, Input("third", &s))
+		lines, b := split(fields)
+		if b != c.want {
+			t.Errorf("%s: %+v, want %+v", c.name, b, c.want)
+		}
+		var labels []string
+		for _, d := range lines {
+			labels = append(labels, d.label)
+		}
+		if !slices.Equal(labels, []string{"first", "second", "third"}) {
+			t.Errorf("%s: the lines are %q", c.name, labels)
+		}
+	}
+}
+
 func TestNoWindowIsACancel(t *testing.T) {
 	s := "same"
 	f := Form(nil, "x", Input("s", &s))
@@ -117,6 +157,9 @@ func TestNoWindowIsACancel(t *testing.T) {
 	f.Close()
 	if f.Wait() || s != "same" {
 		t.Error("a form with no window was accepted")
+	}
+	if Form(nil, "x", Note("one"), Buttons("Close")).Wait() {
+		t.Error("a form of one button with no window was accepted")
 	}
 	if p, ok := PickFile(nil, "x").Wait(); ok || p != "" {
 		t.Error("a picker with no window gave a path")

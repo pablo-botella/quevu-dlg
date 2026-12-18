@@ -144,8 +144,25 @@ func findForm(top uintptr) (f aForm) {
 			}
 		}
 	}
-	if f.box != 0 {
-		for _, h := range children(f.box) {
+	return formOf(f.box)
+}
+
+// inFront is the form that can be seen, when there are several.
+func inFront(top uintptr) aForm {
+	for _, page := range children(top) {
+		for _, h := range children(page) {
+			if class(h) == formClass && is(procIsVisible, h) {
+				return formOf(h)
+			}
+		}
+	}
+	return aForm{}
+}
+
+func formOf(box uintptr) (f aForm) {
+	f.box = box
+	if box != 0 {
+		for _, h := range children(box) {
 			if class(h) == "Static" {
 				f.labels = append(f.labels, h)
 			} else {
@@ -154,6 +171,14 @@ func findForm(top uintptr) (f aForm) {
 		}
 	}
 	return f
+}
+
+// wordsOf is what some controls say.
+func wordsOf(hs []uintptr) (out []string) {
+	for _, h := range hs {
+		out = append(out, text(h))
+	}
+	return out
 }
 
 // waitForm waits for a form with the keyboard on it.
@@ -698,6 +723,77 @@ func TestForms(t *testing.T) {
 		if want := filepath.Join(dir, "report.csv"); !r.ok || r.paths[0] != want {
 			t.Errorf("a file to write: %q, want %q", r.paths, want)
 		}
+	})
+
+	t.Run("one button, and words of its own", func(t *testing.T) {
+		// The one button is OK, whichever way it is pressed.
+		for what, leave := range map[string]func(h uintptr){
+			"Enter":      func(h uintptr) { press(h, vkReturn) },
+			"Escape":     func(h uintptr) { press(h, vkEscape) },
+			"the button": click,
+		} {
+			f := Form(w, "About", Note("Version 1.2"), Buttons("Close"))
+			on := waitForm(t, top)
+			if got := wordsOf(on.controls); len(got) != 1 || got[0] != "Close" {
+				t.Fatalf("%s: the buttons are %q", what, got)
+			}
+			shot(top, "one-button")
+			leave(on.controls[0])
+			answer(t, what, f.Done())
+			if !f.Wait() {
+				t.Fatalf("%s: the one button was not OK", what)
+			}
+			until(t, "the tab gone", gone)
+		}
+
+		// With something to fill in, Escape accepts it too.
+		who := "nobody"
+		f := Form(w, "Who", Input("Name", &who), Buttons(""))
+		on := waitForm(t, top)
+		if got := wordsOf(on.controls[1:]); len(got) != 1 || got[0] != "OK" {
+			t.Fatalf("the buttons are %q", got)
+		}
+		setText(on.controls[0], "somebody")
+		press(on.controls[0], vkEscape)
+		answer(t, "Escape", f.Done())
+		if !f.Wait() || who != "somebody" {
+			t.Fatalf("Escape on the one button: %v, %q", f.Wait(), who)
+		}
+		until(t, "the tab gone", gone)
+
+		// Each form has its words: two at once do not mix them.
+		one := Form(w, "One", Input("Name", &who), Buttons("Save", "Discard"))
+		until(t, "the first", func() bool { return len(inFront(top).controls) == 3 })
+		two := Form(w, "Two", Note("Two"), Buttons("Go on"))
+		until(t, "the second in front", func() bool { return len(inFront(top).controls) == 1 })
+		if got := wordsOf(inFront(top).controls); got[0] != "Go on" {
+			t.Errorf("the second says %q", got)
+		}
+		one.Select()
+		var a aForm
+		until(t, "the first back", func() bool { a = inFront(top); return len(a.controls) == 3 })
+		if got := wordsOf(a.controls[1:]); got[0] != "Save" || got[1] != "Discard" {
+			t.Errorf("the first says %q", got)
+		}
+		shot(top, "own-words")
+		setText(a.controls[0], "lost")
+		press(a.controls[0], vkEscape)
+		answer(t, "Escape", one.Done())
+		if one.Wait() || who != "somebody" {
+			t.Fatalf("Escape with a Cancel: %v, %q", one.Wait(), who)
+		}
+		two.Select()
+		var b aForm
+		until(t, "the second back", func() bool {
+			b = inFront(top)
+			return len(b.controls) == 1 && focused(top) == b.controls[0]
+		})
+		press(b.controls[0], vkReturn)
+		answer(t, "Enter", two.Done())
+		if !two.Wait() {
+			t.Fatal("Enter on the one button was not OK")
+		}
+		until(t, "the tabs gone", gone)
 	})
 
 	t.Run("the end of the window is a cancel", func(t *testing.T) {

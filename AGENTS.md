@@ -7,7 +7,10 @@ and file pickers for a window of `github.com/pablo-botella/quevu/qui`.
 have `Wait` and `Done`. The fields of a form are made by `Input`,
 `Password`, `Memo`, `File`, `SaveFile`, `Folder`, `Note` and `View`, and `.Wrap()` on any of them lets a long label
 take several lines. `SetText` changes the
-words the package shows.
+words the package shows. `Buttons`, in the same list, gives one form the
+words of its buttons, or a single button. It is a `Field` of a kind that
+never reaches C: `Form` takes it out first, so the numbers of the fields
+in C (`DLG_BROWSE + i`, the values of OK) do not move.
 
 On Android the form lives in Java: `android/java`, which
 `android/classes.sh` turns into `quevu_android.dex`, the file `quevu-apk`
@@ -24,10 +27,11 @@ Linux; it knows the form by the name of its class, `Form$Page`.
 ## Forms
 
 `Form(w, title, fields...)` opens a tab with the fields and the buttons OK
-and Cancel, and brings it to the front. If the window is hidden or
-minimized, it comes back. The user can go to other tabs and return: the
-form is as they left it. Enter is OK, but for a `Memo`, where it starts a
-line, and Escape is Cancel.
+and Cancel, and brings it to the front: if a picker is on the screen, when
+the picker is closed. If the window is hidden or minimized, it comes back.
+The user can go to other tabs and return: the form is as they left it.
+Enter is OK, but for a `Memo`, where it starts a line, and Escape is
+Cancel.
 
 | Field | What it asks for |
 |---|---|
@@ -59,6 +63,24 @@ What a `View` shows is fixed when the form opens.
 
 The picker of a field opens where the path in it points, or in the nearest
 folder that exists on the way there. Nobody checks a path that was typed.
+
+### The buttons
+
+`Buttons(ok, cancel...)` gives a form the words of its buttons. It goes in
+the list of fields, anywhere, but it is not a line of the form:
+
+```go
+dlg.Form(w, "Connection", dlg.Input("Url", &cfg.URL), dlg.Buttons("Connect", "Not now"))
+dlg.Form(w, "About", dlg.Note("Version 1.2"), dlg.Buttons("Close"))
+```
+
+With no cancel the form has one button. Enter and Escape both press it, and
+so does Back on Android, and it is OK: the fields are read and checked, and
+`Wait` says true. That is for a form to read; one with something to fill in had
+better keep Cancel. `Close`, or the end of the window, is still a no. An
+empty text is the one of `SetText`, and if there are several `Buttons` the
+last one counts. Each form keeps its own words: two open at once can say
+different things.
 
 ### The answer
 
@@ -159,7 +181,8 @@ who cancels.
 ## Language
 
 The package shows very few words of its own, in English. `SetText` changes
-them, from the next form or picker on:
+them, from the next form or picker on; the buttons of one form alone take
+theirs from `Buttons`:
 
 ```go
 dlg.SetText(dlg.TextCancel, "Cancelar")
@@ -200,7 +223,8 @@ window does: its Java classes are in `quevu_android.dex`. A phone is
 narrow, so each label goes above its field, and the form scrolls up and
 down. Each field brings the keyboard it needs, the one of numbers or the
 one of a password, and its key to go on takes the user to the next field;
-the field being written stays in sight above the keyboard. Back is Cancel.
+the field being written stays in sight above the keyboard. Back is Cancel,
+or the one button of a form that has only one.
 With a keyboard with keys, Enter and Escape answer the form as anywhere
 else. What is wrong with a field shows next to it. Turning the phone, or
 changing its colors or the size of its letters, keeps what was written and

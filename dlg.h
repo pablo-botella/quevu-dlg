@@ -40,6 +40,7 @@ enum {
 
 typedef struct dlg_form dlg_form;
 
+/* With cancel null the form has one button, OK, and Escape presses it. */
 dlg_form *dlg_form_new(const char *ok, const char *cancel, const char *browse, const char *all_files);
 void      dlg_form_add(dlg_form *f, int kind, const char *label, const char *value);
 /* A choice of the list just added, or a pattern of the file just added. */

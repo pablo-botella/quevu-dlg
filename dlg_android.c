@@ -55,7 +55,7 @@ typedef struct field {
 
 struct dlg_form {
     quevu_guest       guest;
-    char             *ok, *cancel;
+    char             *ok, *cancel; /* cancel is null with one button */
     field            *fields;
     int               nfields;
     const quevu_site *site;
@@ -100,7 +100,7 @@ dlg_form *dlg_form_new(const char *ok, const char *cancel, const char *browse, c
     dlg_form *f = alloc(sizeof *f);
     (void)browse, (void)all_files;
     f->ok = copy(ok);
-    f->cancel = copy(cancel);
+    f->cancel = cancel ? copy(cancel) : NULL;
     return f;
 }
 
@@ -216,7 +216,7 @@ static int32_t guest_create(void *ctx, const quevu_site *site)
     if ((*env)->PushLocalFrame(env, 16) != 0)
         return -1;
     view = (*env)->CallStaticObjectMethod(env, form_class, j_make, (jlong)(intptr_t)f, (jobject)site->parent,
-                                          text(env, f->ok), text(env, f->cancel));
+                                          text(env, f->ok), f->cancel ? text(env, f->cancel) : NULL);
     bad = threw(env) || !view;
     for (i = 0; !bad && i < f->nfields; i++) {
         field *d = &f->fields[i];
